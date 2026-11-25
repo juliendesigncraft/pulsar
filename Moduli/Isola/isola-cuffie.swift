@@ -5,6 +5,7 @@
 // Prova: open -g "pulsar://comparsa?tipo=cuffie&titolo=Nothing%20Ear"  (&dettaglio=Disconnected per lo scollegamento)
 import SwiftUI
 import IOBluetooth
+import CoreBluetooth
 
 // MARK: - Chi si è collegato
 
@@ -33,6 +34,8 @@ final class CuffieMonitor {
     }
 
     private func controlla() {
+        // 24/11: IOBluetooth fa partire la richiesta di macOS. Si legge solo dopo il "Concedi" (Permesso.bluetooth).
+        guard CBManager.authorization == .allowedAlways else { return }
         let ora = audioCollegati()
         defer { collegate = Set(ora.keys) }
         guard let prima = collegate, PeekPrefs.system else { return }

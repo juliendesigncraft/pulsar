@@ -14,6 +14,8 @@ enum Permessi {
         case .microfono: nome = "Microphone"
         case .riconoscimentoVocale: nome = "SpeechRecognition"
         case .calendario: nome = "Calendars"
+        case .fullImmersione: nome = "Focus"
+        case .bluetooth: nome = "Bluetooth"
         }
         return "x-apple.systempreferences:com.apple.preference.security?Privacy_" + nome
     }

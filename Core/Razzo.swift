@@ -42,7 +42,10 @@ struct Razzo: View {
                                 Color(red: 143/255, green: 199/255, blue: 255/255)]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20)) { ctx in   // 13/11, alleggerire: 20 fotogrammi bastano alla pixel art
+        // 13/11, alleggerire: 20 fotogrammi bastano alla pixel art. 18/11 (l'autore: "Sì, abbassalo"): il razzo piccolo del
+        // notch (pixel sotto 2) a 10, perché ogni suo fotogramma fa rifare il layout di tutto il notch.
+        // 18/11: con Basse prestazioni (Pulsar leggera) il razzo sta fermo, tranne il decollo che è un momento solo.
+        TimelineView(.animation(minimumInterval: pixel < 2 ? 1.0 / 10 : 1.0 / 20, paused: Leggera.on && phase != .launch)) { ctx in
             Canvas { g, size in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 let p = pixel
@@ -75,6 +78,9 @@ struct Razzo: View {
                     dy = u < 0.55 ? -pow(u / 0.55, 2) * h : (1 - Self.ease((u - 0.55) / 0.45)) * h
                     flameLen = u < 0.55 ? 6 + 3 * abs(sin(t * 40)) : 2 + 2 * (1 - (u - 0.55) / 0.45)
                 }
+                // 18/11, Pulsar al 45% di CPU a riposo: la tavolozza (tema e accento di sistema) si rifaceva per ognuno dei
+                // 176 pixel a ogni fotogramma, 20 volte al secondo per ogni razzo sullo schermo. Ora una volta per fotogramma.
+                let pal = Self.pal, fiamma = Self.flame
                 let w = 11.0, hN = 16.0
                 let ox = (Double(size.width) / Double(p) - w) / 2 + dx
                 let oy = (Double(size.height) / Double(p) - hN - (flame < 1 ? -2 : 0)) / 2 - 2 + dy
@@ -83,7 +89,7 @@ struct Razzo: View {
                 }
                 for (r, row) in Self.nave.enumerated() {
                     for (c, ch) in row.enumerated() {
-                        guard var col = Self.pal[ch] else { continue }
+                        guard var col = pal[ch] else { continue }
                         if ch == "b", let porthole { col = porthole }
                         cell(Double(c), Double(r), col)
                     }
@@ -93,7 +99,7 @@ struct Razzo: View {
                 for i in 0..<max(0, L) {
                     for wcol in -1...1 {
                         if abs(wcol) == 1 && Double(i) > Double(L) * 0.6 { continue }
-                        let col = Double(i) < Double(L) * 0.35 ? Self.flame[0] : Double(i) < Double(L) * 0.7 ? Self.flame[1] : Self.flame[2]
+                        let col = Double(i) < Double(L) * 0.35 ? fiamma[0] : Double(i) < Double(L) * 0.7 ? fiamma[1] : fiamma[2]
                         cell(5 + Double(wcol), 15 + Double(i), col)
                     }
                 }

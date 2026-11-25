@@ -65,6 +65,7 @@ enum Chiave: String, CaseIterable {
     case lanciatoriStash
     case lanciatoriScrivania
     case lanciatoriScrivaniaPos
+    case mostraScrivania       // 17/11: la striscia Mostra scrivania in basso a destra (Moduli/Lite/mostra-scrivania.swift), spenta di serie
     case lanciatoriScrivaniaForma  // 16/11: pieno (di serie), compatto o icona (LanciatoriDesktop.Forma)
     case isolaBlocco          // 31/10: il testo della card Nota nella scheda Oggi
     case isolaOggiOrdine      // 31/10: ordine delle card di Lavoro (scheda Oggi)
@@ -81,6 +82,9 @@ enum Chiave: String, CaseIterable {
     case isolaPrioritaLarga
     case isolaThumb
     case isolaTiles
+    case isolaLarghezzaPunti   // 22/11 sera: larghezza in più dell'isola, trascinata dai lati con ⌥
+    case isolaAltezzaPunti     // 22/11: punti in più dell'isola (0...20), anche trascinati con ⌥
+    case isolaAltezza          // 20/11: altezza dell'isola sui monitor senza notch (standard, media, alta), standard se mancante
     case isolaTray
     case isolaUltimoBrano
     case isolaWAChat
@@ -131,6 +135,8 @@ enum Impostazioni {
     static func bool(_ k: Chiave) -> Bool { d.bool(forKey: k.rawValue) }
     static func string(_ k: Chiave) -> String? { d.string(forKey: k.rawValue) }
     static func double(_ k: Chiave) -> Double { d.double(forKey: k.rawValue) }
+    /// nil se la chiave non c'è (22/11, altezza dell'isola trascinata).
+    static func doubleSeC(_ k: Chiave) -> Double? { d.object(forKey: k.rawValue) as? Double }
     static func integer(_ k: Chiave) -> Int { d.integer(forKey: k.rawValue) }
     static func object(_ k: Chiave) -> Any? { d.object(forKey: k.rawValue) }
     static func stringArray(_ k: Chiave) -> [String]? { d.stringArray(forKey: k.rawValue) }
@@ -187,6 +193,7 @@ func aspettoMigrato(_ raw: String?) -> String {
     case "bianco": return "bianco"
     case "sfondo": return "sfondo"
     case "carbone": return "carbone"   // 12/11: il tema Carbone resta dopo il riavvio
+    case "mac": return "mac"           // 18/11: il tema Mac
     default: return "notte"
     }
 }

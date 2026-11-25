@@ -29,6 +29,18 @@ struct PaginaIsola: View {
                     GruppoAcceso(valore: { Self.acceso }) { Self.i?.enabled = $0 }
                     Group {
                         GruppoImpostazioni(T("Nell'isola", "In the island")) {
+                            // 20/11: un cliente con lo Studio Display chiedeva l'isola più alta. Vale sui monitor senza notch.
+                            // 22/11, Mike: "a way to adjust the height of the island". Solo l'altezza; a mano con ⌥ sull'isola.
+                            RigaScelta(T("Altezza dell'isola", "Island height"),
+                                       sotto: IslandMetrics.haNotch
+                                           ? T("Col notch cambia l'isola aperta. O ⌥ e trascina i bordi", "With a notch, the open island changes. Or ⌥ and drag the edges")
+                                           : T("Più margine attorno alla copertina. O ⌥ e trascina i bordi", "More room around the cover. Or ⌥ and drag the edges"),
+                                       // con la misura trascinata a mano compare "Personalizzata", accesa; una delle tre la riporta
+                                       opzioni: [(id: "standard", titolo: T("Standard", "Standard")), (id: "media", titolo: T("Alta", "Tall")), (id: "alta", titolo: T("Molto alta", "Extra tall"))]
+                                           + (IslandMetrics.personalizzata ? [(id: "su-misura", titolo: T("Personalizzata", "Custom"))] : []),
+                                       valore: { IslandMetrics.personalizzata ? "su-misura" : IslandMetrics.altezza }) { id in
+                                if id != "su-misura" { IslandMetrics.scegli(id) }
+                            }
                             RigaInterruttore(T("YouTube nell'isola", "YouTube in the island"), valore: { BrowserMediaSource.enabled }) { BrowserMediaSource.enabled = $0 }
                             RigaInterruttore(T("Testi dalla rete (LRCLIB)", "Lyrics from the web (LRCLIB)"), valore: { MediaSource.lyricsEnabled }) { MediaSource.lyricsEnabled = $0 }
                             RigaInterruttore(T("Miniatura finestre (Registrazione schermo)", "Window thumbnails (Screen Recording)"), valore: { Thumbs.enabled }) { Thumbs.enabled = $0 }

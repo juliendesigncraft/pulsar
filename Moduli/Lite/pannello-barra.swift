@@ -41,6 +41,8 @@ struct SchedaPannello: Identifiable {
 struct DatiPannello {
     var schede: [SchedaPannello]
     var piede: [VocePannello]       // Impostazioni, Licenza, Esci… (le voci fuori sezione)
+    /// 18/11, l'autore: "Check for Updates" nel piede con altre quattro voci finiva troncato. Ha una riga sua, sopra il piede.
+    var aggiorna: VocePannello? = nil
 }
 
 // MARK: - Dal menu alle schede
@@ -208,7 +210,9 @@ final class PannelloBarra: NSObject, NSPopoverDelegate {
         // schiarisce il 20% di #121013 verso il grigio. Al vetro scuro si dà il nero più scuro di Carbone (#0F0D10) al 34%.
         let tinta = Theme.light ? NSColor(Volta.Scala(chiaro: true).body).withAlphaComponent(vetro ? 0.2 : 1)
                                 : (vetro ? NSColor(srgbRed: 0x0F/255, green: 0x0D/255, blue: 0x10/255, alpha: 0.34) : NSColor(Volta.Scala(chiaro: false).body))
-        cornice.layer?.backgroundColor = tinta.cgColor   // 16/11 sera, l'autore: "il vetro è ancora poco, alzalo": 38% → 20%
+        // 18/11: tema Mac. Col vetro la cornice è il vetro di macOS senza tinta; senza, il fondo delle finestre del Mac
+        let tintaMac = vetro ? NSColor.clear : NSColor.windowBackgroundColor
+        cornice.layer?.backgroundColor = (Theme.mode == .mac ? tintaMac : tinta).cgColor   // 16/11 sera, l'autore: "il vetro è ancora poco, alzalo": 38% → 20%
         stato.vetro = vetro
     }
 
@@ -247,8 +251,15 @@ struct VistaPannello: View {
                     Spacer()
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
-                let righe = VStack(alignment: .leading, spacing: 6) {
-                    if let v = a.vista { v } else { ForEach(a.gruppi) { g in gruppo(g) } }
+                // 21/11, l'autore: "guarda il menu a comparsa del wifi, tutto glass, le sezioni sono divise da linee e ci sono icone
+                // e colori contrastanti... uniformiamo". Righe sul vetro senza rettangoli, una linea sottile tra i gruppi.
+                let righe = VStack(alignment: .leading, spacing: 2) {
+                    if let v = a.vista { v } else {
+                        ForEach(Array(a.gruppi.enumerated()), id: \.element.id) { i, g in
+                            if i > 0 { separatore }
+                            gruppo(g)
+                        }
+                    }
                 }
                 .padding(.horizontal, 12).padding(.bottom, 4)
                 if forza != nil {
@@ -260,6 +271,8 @@ struct VistaPannello: View {
                         .frame(height: min(400, altezza(a)))
                 }
             }
+            if let a = stato.dati.aggiorna { rigaAggiorna(a) }
+            rigaFeedback
             piede
         }
         .frame(width: 300)
@@ -271,10 +284,11 @@ struct VistaPannello: View {
     /// L'altezza delle righe di una scheda (36 pt + 6 di spazio, i titoli dei gruppi 23 pt), così il pannello è alto quanto serve.
     private func altezza(_ a: SchedaPannello) -> CGFloat {
         var h: CGFloat = 4
-        for g in a.gruppi {
+        for (i, g) in a.gruppi.enumerated() {
+            if i > 0 { h += 13 }                  // la linea tra i gruppi
             if g.titolo != nil { h += 23 }
             let n = g.voci.filter { !$0.nascosta || stato.mostraSpente }.count
-            h += CGFloat(n) * 42
+            h += CGFloat(n) * 40
             if g.voci.contains(where: \.nascosta) { h += 32 }
         }
         return h
@@ -284,10 +298,14 @@ struct VistaPannello: View {
         HStack(spacing: 2) {
             ForEach(schede) { sc in
                 Button { stato.scheda = sc.id; stato.mostraSpente = false } label: {
+                    // 21/11, l'autore: "anche qui in alto, al posto del rettangolo, una linea sotto?". La scheda attiva si vede
+                    // dall'icona piena di luce e da un trattino sotto; spente in grigio.
                     Image(systemName: sc.simbolo).font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(sc.id == attiva ? s.t1 : s.t2)
+                        .foregroundStyle(sc.id == attiva ? s.t1 : s.t3)
                         .frame(maxWidth: .infinity).frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(sc.id == attiva ? s.card2 : .clear))
+                        .overlay(alignment: .bottom) {
+                            Capsule().fill(s.t1).frame(width: 12, height: 2).opacity(sc.id == attiva ? 1 : 0).offset(y: 4)
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -295,14 +313,19 @@ struct VistaPannello: View {
             }
         }
         .padding(4)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(s.card.opacity(Impostazioni.bool(.vetroPannelli) ? 0.45 : 0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(chiaro ? 0 : 0.06), lineWidth: 1))
         .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+        .overlay(alignment: .bottom) { Rectangle().fill(s.t1.opacity(chiaro ? 0.10 : 0.09)).frame(height: 1).padding(.horizontal, 18) }
+    }
+
+    /// La linea tra due gruppi, come nei menu di macOS: un filo appena più chiaro del vetro, rientrato dai bordi.
+    private var separatore: some View {
+        Rectangle().fill(s.t1.opacity(chiaro ? 0.10 : 0.09)).frame(height: 1).padding(.horizontal, 6).padding(.vertical, 6)
     }
 
     @ViewBuilder private func gruppo(_ g: GruppoPannello) -> some View {
         if let t = g.titolo {
-            Text(t).font(.system(size: 11, weight: .medium)).foregroundStyle(s.t2).padding(.leading, 4).padding(.top, 6)
+            Text(t).font(.system(size: 11.5, weight: .medium)).foregroundStyle(s.t3).padding(.leading, 6).padding(.top, 2).padding(.bottom, 2)
         }
         let visibili = g.voci.filter { !$0.nascosta || stato.mostraSpente }
         ForEach(visibili) { v in RigaPannello(voce: v, s: s) }
@@ -321,22 +344,69 @@ struct VistaPannello: View {
         }
     }
 
+    /// 18/11, l'autore: "una voce carina che dice di messaggiarmi per feedback e per aggiungere cose che vorrebbero vedere".
+    private var rigaFeedback: some View {
+        Button {
+            let oggetto = "Pulsar feedback".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "Pulsar"
+            if let u = URL(string: "mailto:juliendesigncraft@gmail.com?subject=\(oggetto)") { NSWorkspace.shared.open(u) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 12, weight: .regular))
+                Text(T("Un'idea o un problema? Scrivimi", "An idea or a problem? Write to me")).font(.system(size: 12)).lineLimit(1)
+            }
+            .foregroundStyle(s.t2)
+            .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("juliendesigncraft@gmail.com")
+    }
+
+    private func rigaAggiorna(_ v: VocePannello) -> some View {
+        Button(action: v.esegui) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down.circle").font(.system(size: 12, weight: .regular))
+                Text(v.titolo).font(.system(size: 12)).lineLimit(1)
+            }
+            .foregroundStyle(s.t2)
+            .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+    }
+
+    /// 18/11, l'autore: le voci del piede erano solo testo, tagliate ("...stra dimostrazione") e Esci non si trovava.
+    /// Ora caselle uguali con icona sopra ed etichetta di una parola: non si tagliano in nessuna lingua.
     private var piede: some View {
         HStack(spacing: 4) {
             ForEach(stato.dati.piede) { v in
                 Button(action: v.esegui) {
-                    Text(v.titolo).font(.system(size: 11.5)).foregroundStyle(s.t2).lineLimit(1)
-                        .padding(.horizontal, 8).frame(height: 26).contentShape(Rectangle())
+                    VStack(spacing: 4) {
+                        Image(systemName: v.simbolo ?? "circle").font(.system(size: 14, weight: .regular))
+                        Text(v.titolo).font(.system(size: 10.5)).lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(s.t2)
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .contentShape(Rectangle())     // 21/11: niente riquadro, come il resto del pannello (menu Wi-Fi)
                 }
                 .buttonStyle(.plain)
+                .help(v.titolo)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 8).padding(.bottom, 10).padding(.horizontal, 8)
+        .padding(.top, 4).padding(.bottom, 12).padding(.horizontal, 12)
+        .overlay(alignment: .top) { Rectangle().fill(s.t1.opacity(chiaro ? 0.10 : 0.09)).frame(height: 1).padding(.horizontal, 18) }
     }
 }
 
 private struct RigaPannello: View {
+    /// 18/11, l'autore: "non ci dovrebbe essere un po' di glass anche nelle voci singole?". Nel tema Mac col vetro le righe sono
+    /// veli come i moduli del Centro di Controllo (bianco sul chiaro, chiaro leggero sullo scuro): il vetro si vede anche dentro.
+    /// Negli altri temi restano quasi piene (lingua vetro 27: si legge, il fondo scuro nasconde la differenza).
+    static func fondoRiga(_ s: Volta.Scala, sopra: Bool) -> Color {
+        let vetro = Impostazioni.bool(.vetroPannelli)
+        if s.mac && vetro { return Theme.light ? Color.white.opacity(sopra ? 0.62 : 0.42) : Color.white.opacity(sopra ? 0.14 : 0.08) }
+        return (sopra ? s.card2 : s.card).opacity(vetro ? 0.86 : 1)
+    }
+
     let voce: VocePannello
     let s: Volta.Scala
     @State private var sopra = false
@@ -348,7 +418,7 @@ private struct RigaPannello: View {
                 if voce.figli.isEmpty { voce.esegui() } else { withAnimation(.easeOut(duration: 0.18)) { aperta.toggle() } }
             } label: {
                 HStack(spacing: 10) {
-                    icona.frame(width: 18, height: 18)
+                    disco
                     Text(voce.titolo).font(.system(size: 12.5, weight: .regular)).foregroundStyle(s.t1).lineLimit(1)
                     Spacer(minLength: 6)
                     if let on = voce.acceso {
@@ -359,9 +429,9 @@ private struct RigaPannello: View {
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(s.t3)
                     }
                 }
-                .padding(.horizontal, 10).frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill((sopra ? s.card2 : s.card).opacity(Impostazioni.bool(.vetroPannelli) ? 0.86 : 1)))   // righe quasi piene: si legge, ma il vetro si sente
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(s.chiaro ? 0 : 0.06), lineWidth: 1))
+                .padding(.horizontal, 6).frame(height: 38)
+                // 21/11: niente rettangolo per riga (menu Wi-Fi di macOS). Solo al passaggio un velo leggero, come i menu di sistema.
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(s.t1.opacity(sopra ? (s.chiaro ? 0.07 : 0.08) : 0)))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -369,6 +439,34 @@ private struct RigaPannello: View {
             if aperta {
                 ForEach(voce.figli) { f in RigaPannello(voce: f, s: s).padding(.leading, 14) }
             }
+        }
+    }
+
+    /// 21/11: l'icona sta in un disco da 26 pt come nel menu Wi-Fi: pieno col colore d'accento del Mac e glifo bianco quando
+    /// la voce è accesa, grigio con glifo chiaro altrimenti. Le icone vere (app, cartelle) restano come sono, senza disco.
+    @ViewBuilder private var disco: some View {
+        // 21/11: misurato sul menu Wi-Fi dell'autore (accento di sistema Grafite): il disco acceso è il blu di sistema (#3F8FF7),
+        // non l'accento. Le icone di app e cartelle (immagini a colori) restano senza disco, come le reti nel menu Wi-Fi.
+        // 21/11 dopo, l'autore: "le icone magari non blu ma carbon? Un po' più scure?". Monocromo come le scelte di Carbone:
+        // acceso = disco chiaro #E9E6EC col glifo scuro (nel chiaro: inchiostro col glifo bianco); spento = disco scuro #221F24.
+        let on = voce.acceso == true
+        // Ogni tema coi suoi colori (l'autore: "anche agli altri temi adattati ai rispettivi colori"): acceso = il pieno delle
+        // scelte del tema (Carbone #E9E6EC) col suo testo; spento = il colore delle card del tema (Carbone #1C191D).
+        // nei temi chiari l'acceso è l'inchiostro del tema col glifo chiaro: l'azzurrino delle scelte si confondeva coi dischi spenti
+        let pieno = s.chiaro ? s.t1 : s.prim
+        let vuoto = s.card
+        let glifoOn = s.chiaro ? s.body : s.primT
+        let fondo = Circle().fill(on ? pieno : vuoto)
+        if let n = voce.simbolo {
+            Image(systemName: n).font(.system(size: 12, weight: .regular))
+                .foregroundStyle(on ? glifoOn : s.t1.opacity(0.85))
+                .frame(width: 26, height: 26).background(fondo)
+        } else if let im = voce.immagine, im.isTemplate {
+            Image(nsImage: im).renderingMode(.template).resizable().scaledToFit().frame(width: 14, height: 14)
+                .foregroundStyle(on ? glifoOn : s.t1.opacity(0.85))
+                .frame(width: 26, height: 26).background(fondo)
+        } else {
+            icona.frame(width: 22, height: 22).frame(width: 26, height: 26)
         }
     }
 
@@ -396,8 +494,10 @@ private struct InterruttorePannello: View {
     let s: Volta.Scala
     var body: some View {
         ZStack(alignment: on ? .trailing : .leading) {
-            Capsule().fill(on ? s.prim : s.t3.opacity(0.45)).frame(width: 30, height: 18)
-            Circle().fill(on ? s.primT : s.t2).frame(width: 14, height: 14).padding(2)
+            // 18/11: nel tema Mac l'interruttore è quello di macOS: pista grigia di sistema, pallino sempre bianco con un filo d'ombra
+            Capsule().fill(on ? s.prim : s.mac ? Color(nsColor: .systemFill) : s.t3.opacity(0.45)).frame(width: 30, height: 18)
+            Circle().fill(s.mac ? Color.white : on ? s.primT : s.t2).frame(width: 14, height: 14)
+                .shadow(color: .black.opacity(s.mac ? 0.22 : 0), radius: 1, y: 0.5).padding(2)
         }
         .animation(.easeOut(duration: 0.15), value: on)
     }
@@ -419,5 +519,16 @@ enum FotoPannello {
                 try? png.write(to: cartella.appendingPathComponent("\(sc.id)-\(tema.rawValue).png"))
             }
         }
+    }
+
+    /// 17/11: una sola scheda in Carbone, per i video (pulsar://pannello?foto=raffica): file <scheda>-NN.png.
+    @MainActor static func scattaUna(dati: DatiPannello, scheda: String, numero: Int, in cartella: URL) {
+        try? FileManager.default.createDirectory(at: cartella, withIntermediateDirectories: true)
+        let st = StatoPannello(); st.dati = dati; st.scheda = scheda
+        let r = ImageRenderer(content: VistaPannello(stato: st, forza: Volta.Scala(chiaro: false, carbone: true)))
+        r.scale = 2
+        guard let im = r.nsImage, let tiff = im.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: cartella.appendingPathComponent(String(format: "%@-%02d.png", scheda, numero)))
     }
 }

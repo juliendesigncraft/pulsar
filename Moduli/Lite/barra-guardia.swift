@@ -15,6 +15,10 @@ import AppKit
 enum BarraOrdine {
     static let chiave = "NSStatusItem Preferred Position "
 
+    /// Pura (25/11, caso Mike): la Barra pulita si allarga solo se TUTTI gli schermi hanno il notch. Un elenco vuoto
+    /// (schermi non ancora pronti all'avvio) conta come "senza notch": meglio stretta un attimo che larga sul monitor sbagliato.
+    static func qualcunoSenzaNotch(_ conNotch: [Bool]) -> Bool { conNotch.isEmpty || conNotch.contains(false) }
+
     /// Pura: il nuovo numero di Pulsar per stare a destra dell'intrusa. Numero più alto = più a sinistra.
     /// `bordo` = bordo destro dello schermo, `destraIntrusa` = bordo destro dell'icona estranea, `attuale` = numero di oggi.
     /// Sempre più piccolo di quello di oggi; ogni tentativo scende di altri 30 (la stima dalla posizione sbaglia di qualche decina).

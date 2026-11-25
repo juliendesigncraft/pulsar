@@ -6,23 +6,29 @@ import AppKit
 // MARK: - Aspetto (Dark Matte, White Matte, Sfondo)
 
 enum AgentMode: String, CaseIterable {
-    case notte, bianco, sfondo, carbone
+    case notte, bianco, sfondo, carbone, mac
+    // 18/11, l'autore: "serve un tema standard che si sposi bene con un mac normale", "default mac con mod notte e giorno",
+    // "colori di sistema". Mac: i colori semantici di macOS, chiaro o scuro come il Mac, accento del Mac. Di serie nella vendita.
     // 11/10 sera: Notte è il Dark Matte; Bianco è il White Matte (stessa grammatica, chiaro, piatto e opaco)
     // 12/11: Carbone, quasi nero con un filo di viola, card un tono sopra, interruttori monocromi (VORSSAINT.md)
-    var title: String { ["notte": "Dark Matte", "bianco": "White Matte", "sfondo": T("Sfondo", "Wallpaper"), "carbone": T("Carbone", "Carbon")][rawValue]! }
+    var title: String { ["notte": "Dark Matte", "bianco": "White Matte", "sfondo": T("Sfondo", "Wallpaper"), "carbone": T("Carbone", "Carbon"), "mac": "Mac"][rawValue]! }
     /// Notte, Bianco, Carbone e Sfondo: colonna di icone che resta accanto al pannello.
     var rail: Bool { true }
     /// I temi a tinta piena (Dark Matte, White Matte, Carbone): stesse forme, cambiano solo i colori di Night e Volta.
     var pieno: Bool { self != .sfondo }
     /// I due scuri pieni: dove prima si chiedeva `== .notte` per il pannello opaco e la colonna.
     var scuroPieno: Bool { self == .notte || self == .carbone }
-    var scheme: ColorScheme { self == .bianco ? .light : .dark }
+    var scheme: ColorScheme { self == .bianco ? .light : self == .mac ? (SistemaAspetto.scuro ? .dark : .light) : .dark }
     /// Gli aspetti vecchi (Scuro, Vetro, Vetro scuro) e un valore mancante o strano diventano Dark Matte.
     static func migra(_ raw: String?) -> AgentMode { AgentMode(rawValue: aspettoMigrato(raw)) ?? .notte }
     static var saved: AgentMode {
         get {
             // 06/10/2026: Notte diventa il predefinito anche per chi aveva già scelto un aspetto (una volta sola)
-            if !Impostazioni.bool(.agentLookNotte) { Impostazioni.set(true, .agentLookNotte); Impostazioni.set("notte", .agentLook) }
+            if !Impostazioni.bool(.agentLookNotte) {
+                Impostazioni.set(true, .agentLookNotte)
+                // 18/11: chi installa da zero parte dal tema Mac; chi aveva già scelto un aspetto lo tiene
+                if Impostazioni.string(.agentLook) == nil { Impostazioni.set("mac", .agentLook) }
+            }
             return migra(Impostazioni.string(.agentLook))
         }
         set { Impostazioni.set(newValue.rawValue, .agentLook) }
@@ -38,16 +44,18 @@ enum Night {
     // 11/10 sera: in White Matte (aspetto Bianco) gli stessi nomi danno i toni chiari, così tutto Pulsar cambia insieme.
     private static var W: Bool { GhieraLook.shared.mode == .bianco }
     private static var K: Bool { GhieraLook.shared.mode == .carbone }   // 12/11: Carbone
+    private static var M: Bool { GhieraLook.shared.mode == .mac }       // 18/11: Mac, colori di sistema
+    private static func s(_ n: NSColor) -> Color { Color(nsColor: n) }
     private static func c(_ h: UInt32) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
     // 11/10 sera, "matte dark": l'autore ha messo come sfondo il fondo della dimostrazione (gradiente blu grafite
     // (0.13,0.14,0.19) → (0.10,0.11,0.13)) e vuole Notte sugli stessi toni: superfici opache un po' più chiare dello
     // sfondo per staccarsi, selezioni un tono più scure, bordi bianchi al 6-8%, niente nero puro, niente lucidità.
-    static var top: Color { K ? c(0x1C191D) : W ? c(0xF6F7F9) : Color(red: 0.170, green: 0.180, blue: 0.235) }     // #2B2E3C, pannello in alto
-    static var bottom: Color { K ? c(0x121013) : W ? c(0xEEF0F3) : Color(red: 0.135, green: 0.145, blue: 0.185) }  // #22252F, pannello in basso
-    static var rail: Color { K ? c(0x0F0D10) : W ? c(0xE7E9EE) : Color(red: 0.115, green: 0.123, blue: 0.160) }    // #1D1F29
-    static var bar: Color { K ? c(0x151316) : W ? c(0xEDEFF3) : Color(red: 0.145, green: 0.155, blue: 0.200) }     // #252833, colonna e ghiere in basso
-    static var barTop: Color { K ? c(0x1C191D) : W ? c(0xF5F6F9) : Color(red: 0.165, green: 0.175, blue: 0.228) }  // #2A2D3A, la stessa luce in alto
-    static var barSel: Color { K ? c(0x2A262C) : W ? c(0xE0E3E9) : Color(red: 0.112, green: 0.120, blue: 0.157) }  // #1C1F28, selezione: un tono più scura
+    static var top: Color { M ? s(.windowBackgroundColor) : K ? c(0x1C191D) : W ? c(0xF6F7F9) : Color(red: 0.170, green: 0.180, blue: 0.235) }     // #2B2E3C, pannello in alto
+    static var bottom: Color { M ? s(.windowBackgroundColor) : K ? c(0x121013) : W ? c(0xEEF0F3) : Color(red: 0.135, green: 0.145, blue: 0.185) }  // #22252F, pannello in basso
+    static var rail: Color { M ? s(.underPageBackgroundColor) : K ? c(0x0F0D10) : W ? c(0xE7E9EE) : Color(red: 0.115, green: 0.123, blue: 0.160) }    // #1D1F29
+    static var bar: Color { M ? s(.windowBackgroundColor) : K ? c(0x151316) : W ? c(0xEDEFF3) : Color(red: 0.145, green: 0.155, blue: 0.200) }     // #252833, colonna e ghiere in basso
+    static var barTop: Color { M ? s(.windowBackgroundColor) : K ? c(0x1C191D) : W ? c(0xF5F6F9) : Color(red: 0.165, green: 0.175, blue: 0.228) }  // #2A2D3A, la stessa luce in alto
+    static var barSel: Color { M ? s(.selectedContentBackgroundColor).opacity(0.25) : K ? c(0x2A262C) : W ? c(0xE0E3E9) : Color(red: 0.112, green: 0.120, blue: 0.157) }  // #1C1F28, selezione: un tono più scura
     // veli scuri trasparenti: prendono la sfumatura del pannello che hanno dietro (06/10, "troppo contrasto")
     // 11/10: negli aspetti chiari (Vetro, Sfondo chiaro) gli stessi veli più leggeri; mai bianchi
     static var sel: Color { Color.black.opacity(Theme.light ? 0.10 : 0.28) }   // selezione: lo sfondo un po' più scuro
@@ -67,7 +75,7 @@ enum Night {
     // 13/10, l'autore: "al posto del verde usa l'azzurro in tutti e due i temi; giallo, arancione e rosso un po' più matte".
     // `green` resta il nome (lo usano in tanti posti) ma è l'azzurro dei temi: #8FC7FF in Dark Matte, #3B82D0 in White Matte.
     static var red: Color { W ? c(0xC9564F) : c(0xE07A72) }
-    static var green: Color { K ? Volta.Scala.sistema(0) : W ? c(0x3B82D0) : c(0x8FC7FF) }
+    static var green: Color { (K || M) ? Volta.Scala.sistema(0) : W ? c(0x3B82D0) : c(0x8FC7FF) }
     static var amber: Color { W ? c(0xC2913E) : c(0xE3BC79) }
 }
 
@@ -84,6 +92,7 @@ enum Theme {
     static var light: Bool {
         switch mode {
         case .bianco: return true
+        case .mac: return !SistemaAspetto.scuro
         case .sfondo:
             if let l = agentLook { return WallpaperTint.shared.info(l).darkText }
             return WallpaperTint.shared.info(screen: EdgeDock.defaultScreen, side: .right).darkText
@@ -108,11 +117,35 @@ enum Theme {
         Ombra.aggiornaTutte()
     }
     static func refreshAppearance() {
-        NSApp.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+        // Mac: nessun aspetto forzato, Pulsar segue chiaro e scuro del sistema (e l'automatico) come le altre app
+        NSApp.appearance = mode == .mac ? nil : NSAppearance(named: light ? .aqua : .darkAqua)
+        SistemaAspetto.avvia()
     }
 }
 
 /// L'aspetto delle ghiere segue quello dell'Agente (menu AGENTE → Aspetto, ⌃⌥L): Dark Matte, White Matte, Sfondo.
+/// 18/11: chiaro o scuro del Mac, per il tema Mac. Si legge dalle preferenze globali (non dall'aspetto dell'app, che
+/// negli altri temi è forzato) e si rilegge quando macOS cambia, anche con l'automatico al tramonto: tutto Pulsar si ridisegna.
+enum SistemaAspetto {
+    private(set) static var scuro: Bool = leggi()
+    private static var osservatore: Any?
+    static func leggi() -> Bool { UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleInterfaceStyle"] as? String == "Dark" }
+    static func avvia() {
+        guard osservatore == nil else { return }
+        osservatore = DistributedNotificationCenter.default().addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+                                                                        object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                let nuovo = leggi()
+                guard nuovo != scuro else { return }
+                scuro = nuovo
+                guard GhieraLook.shared.mode == .mac else { return }
+                GhieraLook.shared.objectWillChange.send()
+                Ombra.aggiornaTutte()
+            }
+        }
+    }
+}
+
 final class GhieraLook: ObservableObject {
     static let shared = GhieraLook()
     @Published var mode: AgentMode = AgentMode.saved
@@ -122,7 +155,7 @@ final class GhieraLook: ObservableObject {
 enum GhieraColors {
     static var goo: (NSColor, NSColor) {
         switch GhieraLook.shared.mode {
-        case .notte, .bianco, .carbone: return (NSColor(Night.barTop), NSColor(Night.bar))
+        case .notte, .bianco, .carbone, .mac: return (NSColor(Night.barTop), NSColor(Night.bar))
         case .sfondo: let v = WallpaperTint.shared.info(screen: EdgeDock.defaultScreen, side: .left).veil; return (v, v)
         }
     }
@@ -154,29 +187,33 @@ enum Volta {
         let chiaro: Bool
         /// 12/11: Carbone. Di serie segue il tema in uso; le foto delle Impostazioni lo dicono a mano.
         var carbone: Bool = GhieraLook.shared.mode == .carbone
+        /// 18/11: tema Mac, colori di sistema (si adattano da soli a chiaro, scuro e contrasto alto)
+        var mac: Bool = GhieraLook.shared.mode == .mac
         private var L: Bool { chiaro }
-        private var K: Bool { carbone && !chiaro }
+        private var K: Bool { carbone && !chiaro && !mac }
+        private var M: Bool { mac }
+        private func s(_ n: NSColor) -> Color { Color(nsColor: n) }
         private func c(_ h: UInt32, _ a: Double = 1) -> Color {
             Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255).opacity(a)
         }
-        var body: Color { K ? c(0x121013) : L ? c(0xF4F6F9) : c(0x1D1F29) }
-        var card: Color { K ? c(0x1C191D) : L ? c(0xE8ECF2) : c(0x252836) }
-        var card2: Color { K ? c(0x2A262C) : L ? c(0xDDE3EC) : c(0x2E3242) }
-        var t1: Color { K ? c(0xEEEBF0) : L ? c(0x1C1F28) : c(0xEDEFF6) }
-        var t2: Color { K ? c(0xFFFFFF, 0.56) : L ? c(0x1C1F28, 0.6) : c(0xEDEFF6, 0.58) }
-        var t3: Color { K ? c(0xFFFFFF, 0.34) : L ? c(0x1C1F28, 0.4) : c(0xEDEFF6, 0.36) }
-        var a1: Color { K ? Self.sistema(0.45, verso: .white) : L ? c(0x1F4F8C) : c(0xD6EBFF) }      // azzurro più chiaro sul scuro, più scuro sul chiaro
-        var a2: Color { K ? Self.sistema(0) : L ? c(0x3B82D0) : c(0x8FC7FF) }      // l'azzurro di Spazio
-        var a3: Color { K ? Self.sistema(0.35, verso: .black) : L ? c(0x7FB0E6) : c(0x5C8FCC) }
-        var a4: Color { K ? c(0x2A262C) : L ? c(0xC7DDF5) : c(0x33507A) }
-        var pill: Color { K ? c(0x2A262C) : L ? c(0xDCE3EE) : c(0x2F3446) }
-        var pillT: Color { K ? c(0xEEEBF0) : L ? c(0x22283A) : c(0xDCE2F0) }
-        var prim: Color { K ? c(0xE9E6EC) : L ? c(0xBFDDFB) : c(0xCFE6FF) }    // al posto del bianco: azzurro chiaro (l'autore, 17/10)
-        var primT: Color { K ? c(0x121013) : L ? c(0x14304F) : c(0x13203A) }
+        var body: Color { M ? s(.windowBackgroundColor) : K ? c(0x121013) : L ? c(0xF4F6F9) : c(0x1D1F29) }
+        var card: Color { M ? s(.quaternarySystemFill) : K ? c(0x1C191D) : L ? c(0xE8ECF2) : c(0x252836) }
+        var card2: Color { M ? s(.tertiarySystemFill) : K ? c(0x2A262C) : L ? c(0xDDE3EC) : c(0x2E3242) }
+        var t1: Color { M ? s(.labelColor) : K ? c(0xEEEBF0) : L ? c(0x1C1F28) : c(0xEDEFF6) }
+        var t2: Color { M ? s(.secondaryLabelColor) : K ? c(0xFFFFFF, 0.56) : L ? c(0x1C1F28, 0.6) : c(0xEDEFF6, 0.58) }
+        var t3: Color { M ? s(.tertiaryLabelColor) : K ? c(0xFFFFFF, 0.34) : L ? c(0x1C1F28, 0.4) : c(0xEDEFF6, 0.36) }
+        var a1: Color { M ? Self.sistema(0) : K ? Self.sistema(0.45, verso: .white) : L ? c(0x1F4F8C) : c(0xD6EBFF) }      // azzurro più chiaro sul scuro, più scuro sul chiaro
+        var a2: Color { M ? Self.sistema(0) : K ? Self.sistema(0) : L ? c(0x3B82D0) : c(0x8FC7FF) }      // l'azzurro di Spazio
+        var a3: Color { M ? Self.sistema(0.35, verso: .black) : K ? Self.sistema(0.35, verso: .black) : L ? c(0x7FB0E6) : c(0x5C8FCC) }
+        var a4: Color { M ? s(.tertiarySystemFill) : K ? c(0x2A262C) : L ? c(0xC7DDF5) : c(0x33507A) }
+        var pill: Color { M ? s(.tertiarySystemFill) : K ? c(0x2A262C) : L ? c(0xDCE3EE) : c(0x2F3446) }
+        var pillT: Color { M ? s(.labelColor) : K ? c(0xEEEBF0) : L ? c(0x22283A) : c(0xDCE2F0) }
+        var prim: Color { M ? Self.sistema(0) : K ? c(0xE9E6EC) : L ? c(0xBFDDFB) : c(0xCFE6FF) }    // al posto del bianco: azzurro chiaro (l'autore, 17/10)
+        var primT: Color { M ? Color.white : K ? c(0x121013) : L ? c(0x14304F) : c(0x13203A) }
         // fase 3, finestra Impostazioni: barra laterale, fondo della pagina, gruppi e manopole. Mai bianco o nero puri.
-        var lato: Color { K ? c(0x121013) : L ? c(0xE8ECF2) : c(0x1D1F29) }
-        var pagina: Color { K ? c(0x18151A) : L ? c(0xF4F6F9) : c(0x252836) }
-        var gruppo: Color { K ? c(0x221F24) : L ? c(0xFBFCFD) : c(0x2E3242) }
+        var lato: Color { M ? s(.underPageBackgroundColor) : K ? c(0x121013) : L ? c(0xE8ECF2) : c(0x1D1F29) }
+        var pagina: Color { M ? s(.windowBackgroundColor) : K ? c(0x18151A) : L ? c(0xF4F6F9) : c(0x252836) }
+        var gruppo: Color { M ? s(.quaternarySystemFill) : K ? c(0x221F24) : L ? c(0xFBFCFD) : c(0x2E3242) }
         /// 13/11, l'autore: "l'accento deve cambiare in base al colore scelto dal sistema" (giallo, arancione...). In Carbone
         /// l'accento è quello di Impostazioni di Sistema > Aspetto, schiarito o scurito; si usa il meno possibile.
         static func sistema(_ k: CGFloat, verso: NSColor = .white) -> Color {
@@ -184,10 +221,10 @@ enum Volta {
             return Color(nsColor: k == 0 ? a : (a.blended(withFraction: k, of: verso) ?? a))
         }
         /// 13/11: le tessere accese (Wi-Fi, Bluetooth...): in Carbone un tono più chiaro, senza colore.
-        var tesseraAccesa: Color { K ? c(0x3A353D) : a2.opacity(0.24) }
+        var tesseraAccesa: Color { M ? Self.sistema(0) : K ? c(0x3A353D) : a2.opacity(0.24) }
         /// 12/11: il colore delle scelte (interruttori, segmenti, tasto principale). Carbone: monocromo come nel reel; gli altri: l'azzurro.
-        var scelta: Color { K ? c(0xE9E6EC) : a2 }
-        var manopola: Color { K ? c(0xEEEBF0) : L ? c(0xFBFCFD) : c(0xEDEFF6) }
+        var scelta: Color { M ? Self.sistema(0) : K ? c(0xE9E6EC) : a2 }
+        var manopola: Color { M ? Color.white : K ? c(0xEEEBF0) : L ? c(0xFBFCFD) : c(0xEDEFF6) }
     }
 }
 

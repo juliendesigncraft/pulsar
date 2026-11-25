@@ -7,6 +7,8 @@ import Speech
 import EventKit
 import ApplicationServices
 import CoreGraphics
+import Intents
+import CoreBluetooth
 
 /// v1.7: chiede (o verifica) il permesso Automazione verso System Events prima di usarlo.
 /// Prima il comando falliva in silenzio se il permesso non c'era: nessun prompt, nessun segnale.
@@ -54,6 +56,18 @@ extension Permessi {
             case .notDetermined: return .daChiedere
             default: return .negato
             }
+        case .fullImmersione:
+            switch INFocusStatusCenter.default.authorizationStatus {
+            case .authorized: return .concesso
+            case .notDetermined: return .daChiedere
+            default: return .negato
+            }
+        case .bluetooth:
+            switch CBManager.authorization {
+            case .allowedAlways: return .concesso
+            case .notDetermined: return .daChiedere
+            default: return .negato
+            }
         }
     }
 
@@ -98,6 +112,11 @@ extension Permessi {
         case .calendario:
             let store = EKEventStore()
             store.requestFullAccessToEvents { _, _ in _ = store; fine() }   // lo store resta vivo fino alla risposta
+        case .fullImmersione:
+            INFocusStatusCenter.default.requestAuthorization { _ in fine() }
+        case .bluetooth:
+            // macOS chiede il Bluetooth quando nasce un gestore: lo si tiene vivo finché arriva la risposta
+            RichiestaBluetooth.chiedi(fine)
         }
     }
 
@@ -113,6 +132,8 @@ extension Permessi {
         case .microfono: return T("Microfono", "Microphone")
         case .riconoscimentoVocale: return T("Riconoscimento vocale", "Speech recognition")
         case .calendario: return T("Calendario", "Calendar")
+        case .fullImmersione: return T("Full immersion", "Focus")
+        case .bluetooth: return T("Bluetooth", "Bluetooth")
         }
     }
 
@@ -124,6 +145,26 @@ extension Permessi {
         case .microfono: return T("Per dettare e dare comandi con la voce", "To dictate and give voice commands")
         case .riconoscimentoVocale: return T("Per capire ciò che dici quando detti", "To understand what you say when you dictate")
         case .calendario: return T("Per mostrare i prossimi eventi nell'isola", "To show upcoming events in the island")
+        case .fullImmersione: return T("Per la piccola luna nell'isola quando attivi Non disturbare", "For the small moon in the island when Do Not Disturb turns on")
+        case .bluetooth: return T("Per vedere le cuffie che si collegano e accendere il Bluetooth dall'isola", "To see headphones connect and turn Bluetooth on from the island")
         }
+    }
+}
+
+/// 24/11: prima il Bluetooth si chiedeva da solo all'avvio dell'isola (IOBluetooth delle cuffie). Ora solo dal tasto "Concedi".
+private final class RichiestaBluetooth: NSObject, CBCentralManagerDelegate {
+    private static var viva: RichiestaBluetooth?
+    private var manager: CBCentralManager?
+    private var fine: (() -> Void)?
+    static func chiedi(_ fine: @escaping () -> Void) {
+        let r = RichiestaBluetooth()
+        r.fine = fine
+        viva = r
+        r.manager = CBCentralManager(delegate: r, queue: .main)
+    }
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard CBManager.authorization != .notDetermined else { return }
+        fine?(); fine = nil
+        manager = nil; Self.viva = nil
     }
 }

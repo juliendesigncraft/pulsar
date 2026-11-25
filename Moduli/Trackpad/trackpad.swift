@@ -305,7 +305,7 @@ final class RiscontroBordi {
     private var notch: CGSize {
         let s = schermo
         guard s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea else {
-            return CGSize(width: 190, height: NSStatusBar.system.thickness)
+            return CGSize(width: 190, height: IslandMetrics.altezzaBarra(s))
         }
         return CGSize(width: s.frame.width - l.width - r.width, height: s.safeAreaInsets.top)
     }

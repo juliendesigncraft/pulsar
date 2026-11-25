@@ -429,14 +429,15 @@ struct LanciatoriGriglia: View {
     /// Le cartelle da mostrare al posto di quelle dei Lanciatori (il riquadro sul desktop con le app). nil = le solite.
     var cartelleFisse: [Lanciatori.Cartella]? = nil
     init(cartelleFisse: [Lanciatori.Cartella]? = nil) { self.cartelleFisse = cartelleFisse }
-    static let lato: CGFloat = 40, gap: CGFloat = 10, colonne = 4
+    static let lato: CGFloat = 40, gap: CGFloat = 16, colonne = 4   // 21/11, l'autore: "aggiungi spazio!" (gap era 10)
     static var larghezza: CGFloat { CGFloat(colonne) * lato + CGFloat(colonne - 1) * gap }
 
     private var elenco: [Lanciatori.Cartella] { cartelleFisse ?? dock.cartelle }
-    private var cartella: Lanciatori.Cartella? { elenco.first { $0.id == scelta } ?? elenco.first }
+    // 21/11: senza un clic vale la cartella data da pulsar://lanciatori?scelta= (prove e foto)
+    private var cartella: Lanciatori.Cartella? { elenco.first { $0.id == (scelta ?? LanciatoriDesktop.shared.stato.scelta) } ?? elenco.first }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
             ZStack(alignment: .leading) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
@@ -1259,17 +1260,20 @@ private struct DesktopVista: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Volta.body))
+        .fondoGalleggiante(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .gesture(LanciatoriDesktop.shared.gestoSposta)      // 17/11: si trascina anche dai puntini e dal bordo
     }
 
     /// Solo un bottone tondo: un clic apre il riquadro pieno, tenendo premuto e muovendo si sposta.
     private var icona: some View {
-        LazyVGrid(columns: [GridItem(.fixed(8), spacing: 4), GridItem(.fixed(8), spacing: 4)], spacing: 4) {
-            ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Volta.t1.opacity(0.8)).frame(width: 8, height: 8) }
-        }
-        .frame(width: 44, height: 44)
-        .background(Circle().fill(Volta.body))
+        // 21/11, l'autore: "ti avevo chiesto di cambiare questa icona con quella del razzo in pixel, come il razzo del notch".
+        // Al posto dei quattro quadratini il razzo in pixel di Pulsar e di Spazio (Core/Razzo.swift), sospeso.
+        Razzo(phase: .idle, pixel: 1.7, flame: 0.6)
+            .frame(width: 22, height: 30).clipped()
+            .frame(width: 44, height: 44)
+        // 21/11, l'autore: "puoi fare lo sfondo dell'icona un po' più scura?". Nei temi scuri un disco pieno della scala Carbone
+        // (#221F24, il "gruppo") col bordo bianco all'8%, al posto del vetro grigio: il razzo chiaro risalta. Nel chiaro resta com'era.
+        .modifier(DiscoRazzo())
         .contentShape(Circle())
         .gesture(LanciatoriDesktop.shared.gestoSposta)
         .onTapGesture { withAnimation(.easeOut(duration: 0.25)) { stato.aperta = true } }
@@ -1279,9 +1283,35 @@ private struct DesktopVista: View {
     private var griglia: some View {
         // 25/10: giochi e Learn stanno già nello stash in basso: se la fonte dà cartelle sue (le app), il riquadro mostra quelle
         LanciatoriGriglia(cartelleFisse: dock.scrivania.isEmpty ? nil : dock.scrivania)
-            .padding(18)
+            .padding(24)      // 21/11, l'autore: "aggiungi spazio!" (era 18)
             // 13/11 sera, l'autore: "il launchbar ha uno sfondo diverso da quello della scrivania, sul bianco è grigio".
             // 13/11 notte: tolto per errore (l'autore parlava della griglia ⌘4) e rimesso com'era: "perché non c'è più il rettangolo attorno?"
-            .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Volta.body))
+            .fondoGalleggiante(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+}
+
+
+/// 18/11, l'autore: "il glass dovrebbe valere anche sul menuncino con app e designs". Il riquadro sulla scrivania galleggia:
+/// con "Effetto vetro" diventa vetro (senza tinta nel tema Mac, tinto col fondo del tema negli altri), se no resta pieno.
+private struct FondoGalleggiante<S: Shape>: ViewModifier {
+    // 21/11, l'autore: "fammi anche questo più scuro". Col vetro il riquadro diventava grigio chiaro (il vetro schiarisce quello
+    // che ha dietro). Ora il colore pieno delle card del tema, sempre: Carbone #1C191D, gli altri temi il loro. Niente bordo.
+    let forma: S
+    func body(content: Content) -> some View {
+        content.background(forma.fill(Volta.card))
+    }
+}
+
+extension View {
+    fileprivate func fondoGalleggiante<S: Shape>(_ forma: S) -> some View { modifier(FondoGalleggiante(forma: forma)) }
+}
+
+
+private struct DiscoRazzo: ViewModifier {
+    // 21/11: il colore delle card del tema (Carbone #1C191D), pieno, col bordo bianco all'8% nei temi scuri
+    func body(content: Content) -> some View {
+        content
+            .background(Circle().fill(Volta.card))
+            // 21/11, l'autore: "una cosa che mi urta sono i contorni attorno alle nostre icone". Nessun bordo: stacca solo il tono.
     }
 }

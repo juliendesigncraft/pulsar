@@ -35,6 +35,9 @@ struct PaginaAspetto: View {
                         RigaInterruttore(T("Effetto vetro", "Glass effect"),
                                          sotto: T("Pannelli un po' trasparenti", "Slightly see-through panels"),
                                          valore: { foto ? false : Impostazioni.bool(.vetroPannelli) }) { Impostazioni.set($0, .vetroPannelli) }
+                        // 18/11: Prestazioni (Core/Leggera.swift). Basse = le animazioni continue stanno ferme
+                        RigaScelta(T("Prestazioni", "Performance"), opzioni: [(id: "basse", titolo: T("Basse", "Low")), (id: "alte", titolo: T("Alte", "High"))],
+                                   valore: { Leggera.salvata ? "basse" : "alte" }) { Leggera.salvata = $0 == "basse"; Leggera.cambiata() }
                         // 13/11: il notch Minimal, come nel reel del 12/10
                         RigaScelta(T("Notch", "Notch"), opzioni: [(id: "completo", titolo: T("Completo", "Full")), (id: "minimal", titolo: "Minimal")],
                                    valore: { NotchMinimal.shared.acceso && !foto ? "minimal" : "completo" }) { NotchMinimal.shared.acceso = $0 == "minimal" }

@@ -15,7 +15,32 @@ private struct ChiaveRileggi: EnvironmentKey { static let defaultValue: () -> Vo
 private struct ChiaveFotoBloccato: EnvironmentKey { static let defaultValue = false }
 private struct ChiaveFotoGiaChiesto: EnvironmentKey { static let defaultValue = false }
 
+// MARK: - Ricerca (22/11)
+
+/// Il testo di una riga (titolo e riga grigia, nelle due lingue): lo legge GruppoImpostazioni per filtrarla.
+extension ContainerValues {
+    @Entry var testoRiga: String = ""
+}
+/// Quante righe trovate ha un gruppo: la pagina si nasconde se è zero, la finestra mostra "nessun risultato".
+struct RisultatiRicerca: PreferenceKey {
+    static let defaultValue = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
+}
+enum RicercaImpostazioni {
+    /// Vero se tutte le parole cercate stanno nel testo (maiuscole, accenti indifferenti).
+    static func trova(_ q: String, in testo: String) -> Bool {
+        let t = testo.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        return q.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split(separator: " ").allSatisfy { t.contains($0) }
+    }
+}
+
 extension EnvironmentValues {
+    /// La parola cercata nelle Impostazioni (vuota = pagina normale).
+    @Entry var ricercaImpostazioni: String = ""
+    /// Apre la pagina che ha questo titolo (dal nome della pagina nei risultati).
+    @Entry var apriPaginaTitolo: (String) -> Void = { _ in }
+
     /// I colori della finestra. La radice la mette dall'aspetto corrente di Pulsar; le foto la scelgono (Dark o White Matte).
     var matte: Volta.Scala {
         get { self[ChiaveScala.self] }
@@ -70,8 +95,33 @@ struct PaginaCornice<Content: View>: View {
     @Environment(\.matte) private var m
     @Environment(\.fotoImpostazioni) private var foto
     @Environment(\.fotoAltezzaLibera) private var libera
+    @Environment(\.ricercaImpostazioni) private var cerca
+    @Environment(\.apriPaginaTitolo) private var apri
+    @State private var trovate = 0
 
     var body: some View {
+        if !cerca.isEmpty {
+            // 22/11, ricerca: la pagina in fila con le altre, solo il suo nome (cliccabile) e le righe trovate; senza scorrimento suo
+            VStack(alignment: .leading, spacing: 10) {
+                Button { apri(titolo) } label: {
+                    HStack(spacing: 6) {
+                        Text(titolo).font(.system(size: 15, weight: .regular)).foregroundStyle(m.t1)
+                        Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(m.t3)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                content
+            }
+            .padding(.horizontal, 28).padding(.bottom, trovate > 0 ? 18 : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onPreferenceChange(RisultatiRicerca.self) { trovate = $0 }
+            .frame(height: trovate > 0 ? nil : 0, alignment: .top).clipped().opacity(trovate > 0 ? 1 : 0)
+            .preference(key: RisultatiRicerca.self, value: trovate)
+        } else {
+            corpoNormale
+        }
+    }
+
+    @ViewBuilder private var corpoNormale: some View {
         let corpo = VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -130,25 +180,34 @@ struct GruppoImpostazioni<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.ricercaImpostazioni) private var cerca
+
     var body: some View {
+        Group(subviews: content) { tutte in
+            let righe = cerca.isEmpty ? Array(tutte) : tutte.filter { RicercaImpostazioni.trova(cerca, in: $0.containerValues.testoRiga) }
+            // un gruppo senza righe trovate non lascia niente, nemmeno lo spazio fra i gruppi
+            if !righe.isEmpty || cerca.isEmpty { gruppo(righe).preference(key: RisultatiRicerca.self, value: righe.count) }
+        }
+    }
+
+    private func gruppo(_ righe: [Subview]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let titolo {
+            if let titolo, cerca.isEmpty {
                 Text(titolo.uppercased())
                     .font(.system(size: MisureImpostazioni.piccolo - 0.5)).tracking(0.6)
                     .foregroundStyle(m.t3)
                     .padding(.leading, MisureImpostazioni.margine)
             }
-            Group(subviews: content) { righe in
-                VStack(spacing: 0) {
-                    ForEach(righe) { r in
-                        if r.id != righe.first?.id {
-                            Rectangle().fill(m.t1.opacity(0.06)).frame(height: 1).padding(.leading, MisureImpostazioni.margine)
-                        }
-                        r
+            VStack(spacing: 0) {
+                ForEach(righe) { r in
+                    if r.id != righe.first?.id {
+                        Rectangle().fill(m.t1.opacity(0.06)).frame(height: 1).padding(.leading, MisureImpostazioni.margine)
                     }
+                    r
                 }
             }
-            .background(RoundedRectangle(cornerRadius: MisureImpostazioni.raggio, style: .continuous).fill(m.gruppo))
+            // 21/11: niente riquadro dietro il gruppo (come il menu Wi-Fi): un filo sopra lo separa dal gruppo prima
+            .overlay(alignment: .top) { Rectangle().fill(m.t1.opacity(0.08)).frame(height: 1) }
         }
     }
 }
@@ -180,9 +239,11 @@ struct RigaBase<Destra: View>: View {
             Spacer(minLength: 12)
             destra
         }
+        .fixedSize(horizontal: false, vertical: true)   // 22/11: con la riga grigia su due righe la riga si alza, non sborda
         .padding(.horizontal, MisureImpostazioni.margine)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)   // 22/11: 8 stringeva le righe con due righe grigie
         .frame(minHeight: MisureImpostazioni.riga)
+        .containerValue(\.testoRiga, [titolo, Traduzioni.altraLingua(titolo), sotto ?? "", sotto.map(Traduzioni.altraLingua) ?? ""].joined(separator: " "))
     }
 }
 
@@ -314,7 +375,7 @@ struct RigaScelta: View {
                         Text(o.titolo)
                             .font(.system(size: MisureImpostazioni.testo - 1))
                             .foregroundStyle(o.id == corrente ? m.scelta : m.t2)
-                            .padding(.horizontal, 10).frame(height: 24)
+                            .padding(.horizontal, 9).frame(height: 24)
                             .background(Capsule().fill(o.id == corrente ? m.scelta.opacity(m.chiaro ? 0.13 : 0.16) : .clear))
                             .contentShape(Capsule())
                     }
@@ -323,6 +384,7 @@ struct RigaScelta: View {
             }
             .padding(2)
             .background(Capsule().fill(m.t1.opacity(m.chiaro ? 0.05 : 0.06)))
+            .fixedSize()        // 22/11: le scelte non si tagliano mai ("White Ma…" a finestra stretta); va a capo il titolo
         }
         .modifier(Rilettura(giro: $giro))
     }

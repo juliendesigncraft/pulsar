@@ -334,6 +334,8 @@ struct AgentSurface<S: Shape>: ViewModifier {
             content.glassEffect(.regular.tint(veil), in: shape)
         case .notte, .bianco, .carbone:
             content.background(shape.fill(Night.bottom))
+        case .mac:      // 18/11: vetro di sistema se acceso, altrimenti il fondo del Mac
+            if Impostazioni.bool(.vetroPannelli) { content.glassEffect(.regular, in: shape) } else { content.background(shape.fill(Night.bottom)) }
         }
     }
 }
@@ -1660,7 +1662,7 @@ final class AgentModule {
     private var notchSize: CGSize {
         let s = screen
         guard s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea else {
-            return CGSize(width: 190, height: NSStatusBar.system.thickness)
+            return CGSize(width: 190, height: IslandMetrics.altezzaBarra(s))
         }
         return CGSize(width: s.frame.width - l.width - r.width, height: s.safeAreaInsets.top)
     }
@@ -1709,7 +1711,7 @@ final class AgentModule {
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         addHotkeys()
         layout(animated: false)
-        panel.orderFrontRegardless()
+        if panelOpen { panel.orderFrontRegardless() }   // 21/11: chiuso resta fuori dallo schermo (lo rimette davanti layout)
         tab.orderFrontRegardless()     // la colonna sta sopra il pannello (in Notte restano insieme)
     }
 
@@ -1957,6 +1959,9 @@ final class AgentModule {
         let dragging = tabItem.dragging           // mentre la trascini la colonna la muove EdgeDock
         let pillMoving = pillItem.dragging || pillItem.settling   // idem per la capsula
 
+        // 21/11: da chiuso il pannello usciva solo a trasparenza 0 e SwiftUI continuava a ridisegnarlo (CPU a riposo).
+        // Ora esce davvero dallo schermo a dissolvenza finita, e rientra prima di aprirsi.
+        if panelOpen && !panelWin.isVisible { panelWin.alphaValue = 0; panelWin.orderFrontRegardless() }
         let apply = {
             if !pillMoving { pillWin.animator().setFrame(pillFrame, display: true) }
             if !dragging { panelWin.animator().setFrame(panelFrame, display: true) }
@@ -1969,12 +1974,14 @@ final class AgentModule {
                 apply()
             } completionHandler: { [weak self] in
                 if self?.pillShown == false { pillWin.orderOut(nil) }
+                if self?.panelOpen == false { panelWin.orderOut(nil) }
             }
         } else {
             if !pillMoving { pillWin.setFrame(pillFrame, display: true) }
             if !dragging { panelWin.setFrame(panelFrame, display: true) }
             panelWin.alphaValue = panelAlpha; Ombra.trasparenza(panelWin, panelAlpha, animata: false)
             if !show { pillWin.orderOut(nil) }
+            if !panelOpen { panelWin.orderOut(nil) }
         }
         // la colonna con lo stesso tempo delle ghiere: se sono fuse escono e rientrano insieme
         if !dragging {

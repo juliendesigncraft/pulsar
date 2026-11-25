@@ -144,8 +144,9 @@ final class SystemWatch {
 
     func start() {
         let st = SystemStatus.shared
-        // Non disturbare: il sistema dice solo se un Focus è acceso; il permesso si chiede una volta
-        INFocusStatusCenter.default.requestAuthorization { _ in }
+        // Non disturbare: il sistema dice solo se un Focus è acceso. 24/11: il permesso non si chiede più qui all'avvio
+        // (un cliente nuovo riceveva quattro richieste di fila): lo chiede il tasto "Concedi" del benvenuto o della pagina
+        // Permessi (Permesso.fullImmersione). Senza, pollFocus legge il file dei Focus se può.
         timers.append(Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in self?.pollFocus() })
         pollFocus()
         // batteria: il sistema avvisa a ogni cambio
@@ -360,8 +361,11 @@ struct PeekView: View {
     let notchHeight: CGFloat
 
     var body: some View {
+        // 25/11, l'autore (Mac virtuale senza notch): "una fascia vuota in alto e il testo tagliato in basso". Col notch il testo
+        // esce sotto la fotocamera; senza notch quella fascia non serve: la riga sta al centro della pillola, alta quanto la barra.
+        let senzaNotch = !IslandMetrics.haNotch && item.kind != "cuffie"
         VStack(spacing: 0) {
-            Spacer().frame(height: notchHeight)
+            Spacer().frame(height: senzaNotch ? 0 : notchHeight)
             Group {
                 if item.kind == "cuffie" { CuffiePeek(item: item) }
                 else if item.kind == "apps" { AppIconsRow() }
@@ -387,9 +391,9 @@ struct PeekView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: item.kind == "cuffie" ? CuffiePeek.altezza : 26)
+            .frame(height: item.kind == "cuffie" ? CuffiePeek.altezza : (senzaNotch ? max(notchHeight, 26) : 26))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: senzaNotch ? .center : .top)
     }
 
     private var tint: Color {

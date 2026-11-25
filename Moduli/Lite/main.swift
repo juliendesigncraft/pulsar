@@ -14,6 +14,7 @@ import AppKit
 import SwiftUI
 import AVFoundation
 import AudioToolbox
+import UniformTypeIdentifiers
 import ApplicationServices
 import Intents
 
@@ -367,7 +368,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let temi = ModuloTemi()
     private let muta = MutaModule()          // 19/10: converte nel notch e mette a posto (Pulsar Complete)
 
-    private let expandedLength: CGFloat = 2
+    /// 18/11, l'autore: a barra aperta la « di macOS 27 sparisce (non c'è niente di nascosto) e mancava un modo per richiudere
+    /// dallo stesso punto. Il separatore a barra aperta diventa la freccia » (24 pt invece di 2): un clic e le icone tornano nascoste.
+    private let expandedLength: CGFloat = 24
     // 16/11: niente più 10.000 pt fissi. Su macOS 27 un'icona che non entra viene scartata lei: vedi lunghezzaChiusaOra().
     private var barraGuardia: BarraGuardia?
     private var barCollapsed = Impostazioni.bool(.barCollapsed) {
@@ -392,12 +395,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let m = BarraOrdine.leggi("pulsar.main") { BarraOrdine.scrivi("pulsar.separator", m + 1) }
         makeStatusItems()
         applyBarState()
+        // 23/11, misurato: all'avvio le icone non hanno ancora una posizione sullo schermo e la larghezza veniva 40 pt,
+        // quindi la Barra pulita accesa non nascondeva niente finché non si cambiava app. Si ricalcola appena sono al loro posto.
+        for dopo in [1.0, 3.0] { DispatchQueue.main.asyncAfter(deadline: .now() + dopo) { [weak self] in self?.applyBarState() } }
         barraGuardia = BarraGuardia(posizione: { [weak self] in self?.statusItem?.button?.window?.frame },
                                     attiva: { [weak self] in self?.barCollapsed ?? false },
                                     ricrea: { [weak self] in self?.rebuildStatusItems() })
         barraGuardia?.avvia()
         osservaLarghezza()
         osservaRegistrazione()
+        if MostraScrivania.shared.acceso { MostraScrivania.shared.avvia() }   // 17/11
         sounds = KeySounds()
         SuonoBordi.goccia = { KeySounds.shared?.drop(gain: $0) }
         Theme.refreshAppearance()   // 11/10: menu e avvisi seguono l'aspetto di Pulsar (chiaro in White Matte e in Sfondo chiaro)
@@ -407,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         isola.dialStore = dial.store
         isola.model.dial = dial
         isola.agentStore = agent.store
+        // 25/11: la luce che reagisce è solo nella build dell'autore
         isola.model.openGrid = { [weak self] in self?.griglia.open() }
         isola.model.toggleTheme = { [weak self] in self?.agent.cycleMode() }
         collegaPagineLite()
@@ -517,9 +525,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Icona ed etichetta corta per le voci del piede del pannello: una parola, così cinque voci stanno in 300 pt in ogni lingua.
+    static func vocePiede(_ i: NSMenuItem, titolo: String) -> (String, String) {
+        if i.keyEquivalent == "q" { return ("power", T("Esci", "Quit")) }
+        switch i.action.map(NSStringFromSelector) ?? "" {
+        case "apriImpostazioni": return ("gearshape", T("Impostazioni", "Settings"))
+        case "apriLicenza": return ("key", T("Licenza", "License"))
+        default:
+            if titolo.lowercased().contains("dimostrazione") || titolo.lowercased().contains("demo") { return ("record.circle", "Demo") }
+            return ("circle", titolo.replacingOccurrences(of: "…", with: ""))
+        }
+    }
+
+    /// 18/11: una riga di App in background è una delle app dell'autore? Nella vendita "Le mie app" sono i pezzi di Pulsar:
+    /// stesso inizio dell'identificativo di Pulsar (controlla-vendita.sh: niente nomi dell'autore nella build dei clienti).
+    static func appMia(_ i: NSMenuItem, note: [String: [String: String]]) -> Bool {
+        guard let id = i.representedObject as? String else { return false }
+        if let mio = Bundle.main.bundleIdentifier, id.hasPrefix(mio) { return true }
+        return false
+    }
+
     /// Dal titolo maiuscolo della sezione al nome da riga, con il conteggio tra parentesi quando c'è.
     static func sectionName(_ header: String) -> (String, String) {
-        let count = header.range(of: "(").map { String(header[$0.lowerBound...]).replacingOccurrences(of: " / ", with: " su ") } ?? ""
+        let count = header.range(of: "(").map { String(header[$0.lowerBound...]).replacingOccurrences(of: " / ", with: T(" su ", " of ")) } ?? ""   // 18/11: "running su 30" mescolava le lingue
         let h = header.uppercased()
         func n(_ it: String, _ en: String) -> String { (T(it, en) + (count.isEmpty ? "" : "  " + count.lowercased())) }
         if h.hasPrefix("APP IN BACKGROUND") || h.hasPrefix("BACKGROUND APPS") { return (n("App in background", "Background apps"), "square.stack.3d.up") }
@@ -661,7 +689,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(header(T("INTERRUTTORI", "SWITCHES")))
-        menu.addItem(toggle("Dark Mode", symbol: "moon.fill", on: SystemState.darkMode, #selector(toggleDarkMode)))
+        // 18/11, l'autore: "la modalità notte non so che senso abbia sui temi specifici". È la notte di macOS: serve solo col
+        // tema Mac, che la segue; con i temi a colore fisso confondeva.
+        if GhieraLook.shared.mode == .mac {
+            menu.addItem(toggle(T("Notte", "Night"), symbol: "moon.fill", on: SystemState.darkMode, #selector(toggleDarkMode)))
+        }
         menu.addItem(toggle(T("Nascondi icone desktop", "Hide desktop icons"), symbol: "menubar.dock.rectangle", on: SystemState.desktopIconsHidden, #selector(toggleDesktopIcons)))
         menu.addItem(toggle(T("Mostra file nascosti", "Show hidden files"), symbol: "eye.fill", on: SystemState.hiddenFilesShown, #selector(toggleHiddenFiles)))
         menu.addItem(toggle("Keep Awake", symbol: "cup.and.saucer.fill", on: caffeinate?.isRunning == true, #selector(toggleKeepAwake)))
@@ -673,6 +705,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(header(T("AZIONI", "ACTIONS")))
         menu.addItem(action(T("Salvaschermo", "Screen saver"), symbol: "sparkles.tv", #selector(startScreenSaver)))
         menu.addItem(action(T("Blocca schermo", "Lock screen"), symbol: "lock.fill", #selector(lockScreen)))
+        menu.addItem(action(T("Cambia sfondo…", "Change wallpaper…"), symbol: "photo", #selector(cambiaSfondo)))   // 18/11
         menu.addItem(action(T("Svuota Cestino…", "Empty Trash…"), symbol: "trash.fill", #selector(emptyTrash)))
 
         // fase 2: la licenza. Fuori dalle sezioni (dopo un separatore il ripiego la lascia in vista), sotto il riassunto.
@@ -834,6 +867,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var rapidi: [VocePannello] = [
             // 16/11: in Rapidi la Barra pulita automatica, solo mentre registri; quella fissa resta in Impostazioni → Barra
             rapido(QuickTile(symbol: "wand.and.stars", title: T("Barra pulita quando registri", "Clean bar while recording"), on: BarraRegistrazione.acceso, act: { [weak self] in self?.toggleBarraRegistrazione() }), interruttore: true),
+            // 18/11: Prestazioni basse (Pulsar leggera) o alte, visibile in Rapidi; il cambio riapre Pulsar
+            rapido(QuickTile(symbol: "gauge.with.dots.needle.33percent", title: T("Prestazioni basse", "Low performance"),
+                             on: Leggera.salvata,   // 21/11: prima diceva "basse" con l'interruttore spento mentre erano accese
+                             act: { Leggera.salvata.toggle(); Leggera.cambiata() }), interruttore: true),
+            // 17/11: Mostra scrivania, il tasto nel Dock come quello di Windows
+            rapido(QuickTile(symbol: "rectangle.bottomhalf.inset.filled", title: T("Mostra scrivania", "Show desktop"), on: MostraScrivania.shared.acceso, act: { MostraScrivania.shared.acceso.toggle() }), interruttore: true),
             // 13/11: il tema si cambia col pannello aperto, che si ritinge (prima si chiudeva)
             VocePannello(titolo: T("Tema: ", "Theme: ") + PulsarTema.attuale.title, simbolo: PulsarTema.attuale.chiaro ? "sun.max" : "moon",
                          immagine: nil, acceso: nil, nascosta: false, figli: [],
@@ -859,9 +898,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         var app: [GruppoPannello] = [], scrivania: [GruppoPannello] = [], strumenti: [GruppoPannello] = [], piede: [VocePannello] = []
+        var aggiorna: VocePannello?
         for (t, items) in sezioni {
             let (nome, _) = Self.sectionName(t ?? "")
-            if inizia(t, ["APP IN BACKGROUND", "BACKGROUND APPS"]) { app.append(GruppoPannello(titolo: nome, voci: voci(items))) }
+            if inizia(t, ["APP IN BACKGROUND", "BACKGROUND APPS"]) {
+                // 18/11, l'autore: le sue app (Pulsar e i suoi pezzi, Spazio, Rowline...) in un gruppo a parte, "Le mie app",
+                // sopra quelle del Mac e degli altri. Sue = identificativo local.author.* o app dentro Claude Cowork.
+                let mie = items.filter { Self.appMia($0, note: self.knownApps) }
+                if !mie.isEmpty { app.append(GruppoPannello(titolo: T("Le mie app", "My apps"), voci: voci(mie))) }
+                app.append(GruppoPannello(titolo: nome, voci: voci(items.filter { !Self.appMia($0, note: self.knownApps) })))
+            }
             else if inizia(t, ["SCRIVANIA", "DESKTOP"]) { scrivania.append(GruppoPannello(titolo: nome, voci: voci(items))) }
             else if inizia(t, ["INTERRUTTORI", "SWITCHES", "AZIONI", "ACTIONS"]) { continue }
             else if t != nil { strumenti.append(GruppoPannello(titolo: nome, voci: voci(items))) }
@@ -869,13 +915,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // fuori sezione: Licenza, Cerca aggiornamenti, Impostazioni, Esci. Nel piede, tranne il riassunto della licenza.
                 for i in items where i.action != nil {
                     if let v = LettorePannello.voce(i, chiudi: chiudi, ricarica: ricarica) {
-                        piede.append(VocePannello(titolo: i.keyEquivalent == "q" ? T("Esci", "Quit") : v.titolo.replacingOccurrences(of: "…", with: ""),
-                                                  simbolo: nil, immagine: nil, acceso: nil, nascosta: false, figli: [], esegui: v.esegui))
+                        if i.action == NSSelectorFromString("cercaAggiornamenti") {   // solo nella vendita: per nome, così compila anche la personale     // 18/11: riga sua sopra il piede (pannello-barra.swift)
+                            aggiorna = VocePannello(titolo: v.titolo.replacingOccurrences(of: "…", with: ""), simbolo: nil, immagine: nil,
+                                                    acceso: nil, nascosta: false, figli: [], esegui: v.esegui)
+                            continue
+                        }
+                        // 18/11, l'autore: "aggiungi delle icone così si capisce cosa fanno", "Impostazioni ho fatto fatica a vederlo",
+                        // "il tasto esci non l'ho trovato". Ogni voce del piede ha icona ed etichetta corta (PiedePannello).
+                        let (simb, corto) = Self.vocePiede(i, titolo: v.titolo)
+                        piede.append(VocePannello(titolo: corto, simbolo: simb, immagine: nil, acceso: nil, nascosta: false, figli: [], esegui: v.esegui))
                     }
                 }
             }
         }
-        piede.insert(VocePannello(titolo: T("Menu completo", "Full menu"), simbolo: nil, immagine: nil, acceso: nil, nascosta: false, figli: [],
+        piede.insert(VocePannello(titolo: T("Menu", "Menu"), simbolo: "list.bullet", immagine: nil, acceso: nil, nascosta: false, figli: [],
                                   esegui: { [weak self] in chiudi(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self?.apriMenuCompleto() } }),
                      at: max(0, piede.count - 1))
 
@@ -898,7 +951,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                          gruppi: [], vista: AnyView(SchedaManutenzione()), altezza: 380))
         }
         if !strumenti.isEmpty { schede.append(SchedaPannello(id: "strumenti", titolo: T("Strumenti", "Tools"), simbolo: "wrench.and.screwdriver", gruppi: strumenti)) }
-        return DatiPannello(schede: schede, piede: piede)
+        return DatiPannello(schede: schede, piede: piede, aggiorna: aggiorna)
     }
 
     func menuDidClose(_ menu: NSMenu) {
@@ -960,6 +1013,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Quando si allarga a 10.000pt, macOS nasconde tutto ciò che gli sta a sinistra.
         separatorItem = NSStatusBar.system.statusItem(withLength: expandedLength)
         separatorItem.autosaveName = "pulsar.separator"
+        separatorItem.button?.target = self
+        separatorItem.button?.action = #selector(separatoreCliccato)
+        separatorItem.button?.toolTip = T("Nascondi le icone", "Hide icons")
     }
 
     // MARK: Barra pulita
@@ -1003,10 +1059,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                            fineMenu: notch == nil ? BarraOrdine.fineMenuAppDavanti() : nil)
     }
 
+    /// La freccia » vale solo a barra aperta: da chiusa il separatore è la zona larga che spinge via le icone, e un clic lì non fa niente.
+    @objc private func separatoreCliccato() {
+        guard !barCollapsed else { return }
+        toggleBar()
+    }
+
+    /// Due frecce sottili come la « di macOS 27, girate dall'altra parte; immagine modello, la colora il sistema.
+    private static let frecciaChiudi: NSImage? = {
+        let conf = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+        let i = NSImage(systemSymbolName: "chevron.right.2", accessibilityDescription: T("Nascondi le icone", "Hide icons"))?
+            .withSymbolConfiguration(conf)
+        i?.isTemplate = true
+        return i
+    }()
+
+    /// 23/11, Mike (Studio Display, macOS 27): sui monitor senza notch la Barra pulita allargava l'icona invisibile fino ai
+    /// menu dell'app davanti, e cambiava misura a ogni cambio di app ("randomly becoming huge"), spingendo via anche le
+    /// attività in corso di macOS. l'autore: "spegnila senza notch". Lì resta stretta; la « di macOS 27 nasconde quello che non entra.
+    private var schermoSenzaNotch: Bool {
+        if IslandMetrics.provaSenzaNotch { return true }      // prove: pulsar://isola?senzanotch=1
+        // 25/11: TUTTI gli schermi, non solo quello dell'icona. L'icona della barra c'è su ogni schermo con la barra dei menu
+        // ma la lunghezza è una sola: un MacBook col notch più un monitor esterno (Mike con lo Studio Display, la configurazione
+        // più comune) rifaceva il bug sul monitor. Basta uno schermo senza notch e la Barra pulita resta stretta. Si ricalcola
+        // a ogni cambio di schermi (osservaLarghezza: didChangeScreenParametersNotification).
+        return BarraOrdine.qualcunoSenzaNotch(NSScreen.screens.map { $0.safeAreaInsets.top > 0 && $0.auxiliaryTopRightArea != nil })
+    }
+
     private func applyBarState() {
         tentativiLarghezza = 0
-        let chiusa = barCollapsed ? lunghezzaChiusaOra() : expandedLength
+        let chiusa = barCollapsed && !schermoSenzaNotch ? lunghezzaChiusaOra() : expandedLength
         separatorItem?.length = chiusa
+        separatorItem?.button?.image = barCollapsed ? nil : Self.frecciaChiudi
+        separatorItem?.button?.imagePosition = .imageOnly
         if barCollapsed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.controllaLarghezza() } }
         // 14/10 sera: il separatore resta SEMPRE visibile. Nasconderlo a barra aperta (per togliere lo slot di 18 pt)
         // faceva perdere a macOS la sua posizione: riacceso rinasceva altrove e la Barra pulita non nascondeva più niente
@@ -1016,7 +1101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Se macOS ha scartato il separatore (la sua cornice finisce oltre lo schermo), si stringe del 25% e si riprova, al massimo 3 volte.
     private func controllaLarghezza() {
-        guard barCollapsed, let sep = separatorItem, let fin = sep.button?.window?.frame,
+        guard barCollapsed, !schermoSenzaNotch, let sep = separatorItem, let fin = sep.button?.window?.frame,
               let schermo = sep.button?.window?.screen ?? NSScreen.main else { return }
         guard fin.maxX > schermo.frame.maxX + 1, tentativiLarghezza < 3 else { return }
         tentativiLarghezza += 1
@@ -1106,6 +1191,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Temi.scegli(t) { [weak self] in self?.agent.mode = $0 }
     }
     // MARK: Interruttori
+
+    /// 18/11, l'autore: "dal menu dovrebbe poter essere semplice cambiare immagine a prescindere dal tema".
+    @objc private func cambiaSfondo() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.image]
+        p.allowsMultipleSelection = false
+        p.message = T("Scegli l'immagine per lo sfondo", "Choose an image for your wallpaper")
+        p.prompt = T("Usa come sfondo", "Set as wallpaper")
+        NSApp.activate(ignoringOtherApps: true)
+        guard p.runModal() == .OK, let url = p.url else { return }
+        for schermo in NSScreen.screens { try? NSWorkspace.shared.setDesktopImageURL(url, for: schermo, options: [:]) }
+    }
 
     @objc private func toggleDarkMode() {
         // 06/10: prima si prova il comando e basta. Il controllo preventivo (AEDeterminePermission) poteva dire "no"

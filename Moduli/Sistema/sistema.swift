@@ -50,7 +50,6 @@ final class Monitor: ObservableObject {
     private var orologio: Timer?
     private var spettatori = 0
     private var tickPrima: [UInt32]?
-    private var reteInizio: (Int64, Int64)?
     private var retePrima: (Int64, Int64, Date)?
 
     /// Una scheda si apre (true) o si chiude (false): si misura solo se qualcuno guarda.
@@ -76,14 +75,15 @@ final class Monitor: ObservableObject {
         batteria = Self.batteriaOra()
         tempBatteria = Self.temperaturaBatteria()
         let (i, o) = Self.byteRete()
-        if reteInizio == nil { reteInizio = (i, o) }
         let ora = Date()
         if let (pi, po, pt) = retePrima {
             let dt = max(0.2, ora.timeIntervalSince(pt))
             aggiungi(Double(max(0, i - pi)) / dt, a: &giu); aggiungi(Double(max(0, o - po)) / dt, a: &su)
+            // 17/11: il totale si somma a pezzi. Con "adesso meno inizio" bastava che i contatori scendessero
+            // (un'interfaccia en che sparisce, un azzeramento dopo il riposo) per restare a Zero KB per sempre.
+            sessioneGiu += max(0, i - pi); sessioneSu += max(0, o - po)
         }
         retePrima = (i, o, ora)
-        if let (si, so) = reteInizio { sessioneGiu = max(0, i - si); sessioneSu = max(0, o - so) }
     }
 
     // CPU: differenza dei tick di tutti i core fra due letture (host_processor_info)

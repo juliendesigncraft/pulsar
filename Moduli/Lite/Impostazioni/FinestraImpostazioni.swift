@@ -106,6 +106,9 @@ final class FinestraImpostazioni: NSObject, NSWindowDelegate {
     private lazy var stato = StatoImpostazioni()
 
     /// Vero se `oggetto` è la finestra delle Impostazioni (per filtrare le notifiche delle finestre).
+    /// 22/11, prove: pulsar://impostazioni?misura=LxA ridimensiona la finestra (in punti, il contenuto).
+    func misura(_ w: CGFloat, _ h: CGFloat) { finestra?.setContentSize(NSSize(width: w, height: h)) }
+
     func eLaFinestra(_ oggetto: Any?) -> Bool { finestra != nil && (oggetto as? NSWindow) === finestra }
 
     func apri(_ p: PaginaImpostazioni? = nil) {
@@ -125,8 +128,8 @@ final class FinestraImpostazioni: NSObject, NSWindowDelegate {
         w.titlebarAppearsTransparent = true
         w.isMovableByWindowBackground = false   // i cursori trascinano il valore, non la finestra
         w.isReleasedWhenClosed = false
-        w.contentMinSize = NSSize(width: 640, height: 520)
-        w.contentMaxSize = NSSize(width: 1400, height: 520)     // solo in larghezza
+        w.contentMinSize = NSSize(width: 680, height: 380)   // 22/11: sotto i 680 "Tema" andava a capo a metà parola
+        w.contentMaxSize = NSSize(width: 1400, height: 1400)    // 22/11: anche in altezza, la colonna scorre
         w.delegate = self
         w.contentView = NSHostingView(rootView: RadiceImpostazioni(stato: stato))
         w.center()
@@ -138,10 +141,12 @@ final class FinestraImpostazioni: NSObject, NSWindowDelegate {
 /// 24/10: per lo stesso motivo nei campi di testo (pagina Lanciatori) ⌘V, ⌘C, ⌘X, ⌘A, ⌘Z e ⇧⌘Z non arrivavano
 /// (l'autore: "non mi lasciava fare copia incolla"): li manda la finestra al campo attivo, come farebbe il menu Modifica.
 final class FinestraConChiudi: NSWindow {
+    static let cerca = Notification.Name("pulsar.impostazioni.cerca")
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         let mod = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let tasto = e.charactersIgnoringModifiers?.lowercased() ?? ""
         if mod == .command, tasto == "w" { performClose(nil); return true }
+        if mod == .command, tasto == "f" { NotificationCenter.default.post(name: FinestraConChiudi.cerca, object: self); return true }   // 22/11
         let azione: Selector? = switch (mod, tasto) {
         case (.command, "v"): #selector(NSText.paste(_:))
         case (.command, "c"): #selector(NSText.copy(_:))
@@ -172,15 +177,32 @@ struct VistaImpostazioni: View {
     @Binding var pagina: PaginaImpostazioni
     let scala: Volta.Scala
     var foto = false
+    /// 22/11: la ricerca in cima (l'autore: "una barra di ricerca nelle impostazioni").
+    @State private var cerca = ""
+    @FocusState private var fuoco: Bool
 
     var body: some View {
         HStack(spacing: 0) {
-            BarraImpostazioni(pagina: $pagina)
+            // 22/11, l'autore: la ricerca in cima alla colonna di sinistra, come nelle Impostazioni di macOS
+            VStack(spacing: 0) {
+                campoRicerca.padding(.horizontal, 10).padding(.top, 44).padding(.bottom, 8)
+                BarraImpostazioni(pagina: Binding(get: { pagina }, set: { pagina = $0; cerca = "" }))
+            }
                 .frame(width: 200)
                 .background(scala.lato)
-            contenuto
+            VStack(spacing: 0) {
+                Group {
+                    if cerca.trimmingCharacters(in: .whitespaces).isEmpty { contenuto }
+                    else { risultati }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(scala.pagina)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(scala.pagina)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: FinestraConChiudi.cerca)) { n in
+            if let t = n.userInfo?["testo"] as? String { cerca = t }   // prove: pulsar://impostazioni?cerca=
+            fuoco = true
         }
         .environment(\.matte, scala)
         .environment(\.fotoImpostazioni, foto)
@@ -188,7 +210,56 @@ struct VistaImpostazioni: View {
         .font(.system(size: MisureImpostazioni.testo))
     }
 
-    @ViewBuilder private var contenuto: some View {
+    /// Un campo a pillola, senza riquadro intorno (stile-lori): lente, testo, ⌘F o la x per svuotare.
+    private var campoRicerca: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(scala.t3)
+            if foto {
+                // le foto (ImageRenderer) non sanno disegnare un campo di testo: il suo segnaposto, uguale
+                Text(T("Cerca nelle impostazioni", "Search settings")).font(.system(size: MisureImpostazioni.testo)).foregroundStyle(scala.t3)
+                Spacer(minLength: 0)
+            } else {
+                TextField(T("Cerca nelle impostazioni", "Search settings"), text: $cerca)
+                    .textFieldStyle(.plain).font(.system(size: MisureImpostazioni.testo)).foregroundStyle(scala.t1)
+                    .focused($fuoco)
+                    .onExitCommand { cerca = "" }
+            }
+            if cerca.isEmpty {
+                Text("⌘F").font(.system(size: 11, design: .monospaced)).foregroundStyle(scala.t3)
+            } else {
+                Button { cerca = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(scala.t3) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10).frame(height: 28)
+        .background(Capsule().fill(scala.card))
+    }
+
+    /// Tutte le pagine in fila, ognuna con le sole righe trovate; quelle senza righe trovate spariscono.
+    @State private var trovate = 0
+    private var risultati: some View {
+        let q = cerca.trimmingCharacters(in: .whitespaces)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(trovate == 0 ? T("Nessuna impostazione con questa parola.", "No setting matches this word.")
+                                  : (trovate == 1 ? T("1 risultato", "1 result") : T("\(trovate) risultati", "\(trovate) results")))
+                    .font(.system(size: MisureImpostazioni.piccolo)).foregroundStyle(scala.t3)
+                    .padding(.horizontal, 28).padding(.top, 16).padding(.bottom, 12)
+                ForEach(PaginaImpostazioni.visibili, id: \.self) { p in pagina(p) }
+            }
+            .onPreferenceChange(RisultatiRicerca.self) { trovate = $0 }
+        }
+        .scrollIndicators(.never)
+        .environment(\.ricercaImpostazioni, q)
+        .environment(\.apriPaginaTitolo, { t in
+            if let p = PaginaImpostazioni.visibili.first(where: { $0.titolo == t }) { pagina = p }
+            cerca = ""
+        })
+    }
+
+    @ViewBuilder private var contenuto: some View { pagina(pagina) }
+
+    @ViewBuilder private func pagina(_ pagina: PaginaImpostazioni) -> some View {
         switch pagina {
         case .generale: PaginaGenerale()
         case .barra: PaginaBarra()
@@ -225,6 +296,14 @@ private struct BarraImpostazioni: View {
         // nelle foto la pagina fotografata compare anche se nella build non è in barra (la Licenza nella personale)
         let voci = PaginaImpostazioni.visibili.contains(pagina) || !foto ? PaginaImpostazioni.visibili
             : PaginaImpostazioni.allCases.filter { PaginaImpostazioni.visibili.contains($0) || $0 == pagina }
+        // 22/11: la colonna segue la finestra; se le voci non ci stanno scorre da sola (la ricerca resta ferma sopra).
+        // Nelle foto niente ScrollView (ImageRenderer non la disegna): le voci in colonna e basta.
+        let voci0 = voci
+        if foto { Color.clear.overlay(alignment: .top) { colonna(voci0) }.clipped() }   // non spinge in su la ricerca
+        else { ScrollView { colonna(voci0) }.scrollIndicators(.never).frame(maxHeight: .infinity, alignment: .top) }
+    }
+
+    private func colonna(_ voci: [PaginaImpostazioni]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(voci, id: \.self) { p in
                 let scelta = p == pagina
@@ -245,10 +324,9 @@ private struct BarraImpostazioni: View {
                 }
                 .buttonStyle(.plain)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.top, 52)          // sotto i tre bottoni della finestra
-        .padding(.horizontal, 8)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .padding(.top, 2)
+        .padding(.bottom, 12)
+        .padding(.horizontal, 8)          // barra di scorrimento nascosta: mai sopra il testo (memoria scrollbar-mai-sul-testo)
     }
 }

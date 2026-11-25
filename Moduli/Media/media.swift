@@ -76,7 +76,9 @@ final class MediaSource: ObservableObject, IslandSource {
     /// Sulla coda `pulsar.media`. Legge Spotify e Apple Music solo se sono aperti (AppleScript li aprirebbe) e
     /// preferisce quello che suona; a pari, Spotify.
     private func poll() {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleIdentifier })
+        // 18/11 consumo: runningApplications + bundleIdentifier fuori dal thread principale chiedeva a LaunchServices,
+        // app per app, ogni 2 secondi (circa 200 ms ogni 10 s misurati). Si chiede solo delle due app che servono.
+        let running = Set([Self.spotifyID, Self.musicID].filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty })
         var found: [Track] = []
         var denied = false
         if running.contains(Self.spotifyID) {
@@ -107,7 +109,8 @@ final class MediaSource: ObservableObject, IslandSource {
             if let n = new { self.saveLast(n) }
             if key != self.lastKey {
                 self.lastKey = key
-                self.loadArtwork(new?.artworkURL ?? self.last?.artworkURL)     // fermo: resta la copertina dell'ultimo
+                if let n = new, n.app == "Music" { self.loadMusicArtwork(key: key) }   // 18/11: Musica non dà un indirizzo
+                else { self.loadArtwork(new?.artworkURL ?? self.last?.artworkURL) }     // fermo: resta la copertina dell'ultimo
                 self.loadLyrics(new)
             }
             if before.0 != new?.playing || before.1 != new?.title || before.2 != denied { self.onChange?() }
@@ -168,6 +171,35 @@ final class MediaSource: ObservableObject, IslandSource {
         }.resume()
     }
     private static var artCache: [URL: NSImage] = [:]
+
+    /// 18/11, un cliente: "No album art in Music player with Apple Music". Spotify dà l'indirizzo della copertina, Musica no:
+    /// dà l'immagine stessa (`raw data of artwork 1`). Si chiede una volta per brano, sulla coda della musica, e si tiene.
+    private static let musicArtSource = """
+        tell application "Music"
+            if player state is stopped then return ""
+            if (count of artworks of current track) is 0 then return ""
+            return raw data of artwork 1 of current track
+        end tell
+        """
+    private var musicArtScript: NSAppleScript?
+    private static var musicArt: [String: NSImage] = [:]
+
+    private func loadMusicArtwork(key: String) {
+        artworkURL = nil
+        if let hit = Self.musicArt[key] { artwork = hit; return }
+        queue.async { [weak self] in
+            guard let self, NSRunningApplication.runningApplications(withBundleIdentifier: Self.musicID).isEmpty == false else { return }
+            if self.musicArtScript == nil { self.musicArtScript = NSAppleScript(source: Self.musicArtSource) }
+            var err: NSDictionary?
+            let d = self.musicArtScript?.executeAndReturnError(&err).data
+            let img = (err == nil && (d?.count ?? 0) > 100) ? d.flatMap(NSImage.init(data:)) : nil
+            DispatchQueue.main.async {
+                guard self.lastKey == key else { return }      // il brano è già cambiato
+                if let img { Self.musicArt[key] = img }
+                self.artwork = img
+            }
+        }
+    }
 
     // MARK: testi (LRCLIB)
 
@@ -240,8 +272,9 @@ private struct MediaCompactArt: View {
                 Image(systemName: "music.note").font(.system(size: 11)).foregroundStyle(Color.primary.opacity(0.8))
             }
         }
-        .frame(width: 20, height: 20)
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        // 20/11: la misura segue l'altezza dell'isola, con almeno 6 pt di respiro (era 20 fissi: su un monitor senza notch toccava)
+        .frame(width: IslandMetrics.lato, height: IslandMetrics.lato)
+        .clipShape(RoundedRectangle(cornerRadius: IslandMetrics.lato / 4, style: .continuous))
     }
 }
 

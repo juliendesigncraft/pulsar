@@ -33,6 +33,11 @@ struct PaginaBarra: View {
                                  valore: { BarraRegistrazione.acceso }) { BarraRegistrazione.acceso = $0 }
             }
             GruppoImpostazioni(T("Scrivania", "Desktop")) {
+                // 17/11: Mostra scrivania, il tasto nel Dock (mostra-scrivania.swift)
+                RigaInterruttore(T("Mostra scrivania", "Show desktop"),
+                                 sotto: T("Un riquadro in basso a destra: un clic nasconde le finestre, un altro le riporta",
+                                          "A button at the bottom right: one click hides the windows, another brings them back"),
+                                 valore: { MostraScrivania.shared.acceso }) { MostraScrivania.shared.acceso = $0 }
                 RigaScelta(T("Quante mostrarne", "How many to show"),
                            opzioni: ScrivaniaConteggio.scelte.map { (id: "\($0)", titolo: "\($0)") },
                            valore: { "\(ScrivaniaConteggio.valore)" }) { raw in

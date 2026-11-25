@@ -12,6 +12,67 @@ enum IslandMetrics {
     /// per mettersi sotto, larga uguale (l'autore, 07/11). Solo dal thread principale.
     static var visibile: NSRect?
     static let shadow = Color(red: 0.115, green: 0.123, blue: 0.160).opacity(0.10)   // il dark matte di Night.rail
+    /// 20/11, un cliente con lo Studio Display: "a way to adjust the height of the island, on my Studio Display it's really tiny
+    /// and it's up against the album art". Sui monitor senza notch l'isola è alta quanto la barra dei menu (circa 24 pt):
+    /// si può alzare. Di serie resta com'era (standard). Sui Mac col notch l'altezza la decide il notch vero e non cambia.
+    /// 21/11, l'autore: "per il resize per schermi grandi, dai la possibilità di modificare la grandezza del notch". Una scala sola:
+    /// altezza e larghezza crescono insieme (standard 190 pt, grande +20%, molto grande +40%), così le proporzioni restano quelle.
+    /// 22/11, l'autore e Mike: si regola l'ALTEZZA, non la misura. Tre scelte e, tenendo premuto ⌥, a mano (2 pt alla volta).
+    /// Senza notch alza l'isola chiusa e il margine attorno alla copertina; col notch la chiusa resta del notch vero
+    /// e si alza l'isola aperta.
+    static let altezze: [(id: String, extra: CGFloat)] = [("standard", 0), ("media", 8), ("alta", 16)]
+    static let extraMassimo: CGFloat = 20
+    /// Punti in più (0...20): il valore trascinato se c'è, se no quello della scelta.
+    static var extra: CGFloat {
+        if let v = Impostazioni.doubleSeC(.isolaAltezzaPunti) { return max(0, min(extraMassimo, v)) }
+        return altezze.first { $0.id == (Impostazioni.string(.isolaAltezza) ?? "standard") }?.extra ?? 0
+    }
+    /// La scelta che corrisponde al valore ("" se trascinato a una misura sua).
+    static var altezza: String { altezze.first { $0.extra == extra }?.id ?? "" }
+    static func imposta(_ e: CGFloat, salva: Bool = true) {
+        let v = (max(0, min(extraMassimo, e)) / 2).rounded() * 2
+        Impostazioni.set(Double(v), .isolaAltezzaPunti)
+        if let id = altezze.first(where: { $0.extra == v })?.id { Impostazioni.set(id, .isolaAltezza) }
+        NotificationCenter.default.post(name: cambiata, object: nil)
+    }
+    /// 22/11 sera, l'autore: "anche in orizzontale e obliquo". Punti di larghezza in più (0...240), a mano dai lati.
+    static let larghezzaMassima: CGFloat = 240
+    static var extraLarghezza: CGFloat { max(0, min(larghezzaMassima, CGFloat(Impostazioni.doubleSeC(.isolaLarghezzaPunti) ?? 0))) }
+    /// Vero se la misura è stata trascinata a mano e non è una delle tre scelte.
+    static var personalizzata: Bool { extraLarghezza != 0 || !altezze.contains { $0.extra == extra } }
+    static func impostaLarghezza(_ e: CGFloat) {
+        Impostazioni.set(Double((max(0, min(larghezzaMassima, e)) / 2).rounded() * 2), .isolaLarghezzaPunti)
+        NotificationCenter.default.post(name: cambiata, object: nil)
+    }
+    /// Una delle tre scelte: altezza sua, larghezza standard.
+    static func scegli(_ id: String) {
+        Impostazioni.set(0.0, .isolaLarghezzaPunti)
+        imposta(altezze.first { $0.id == id }?.extra ?? 0)
+    }
+    static var haNotch = false
+    /// Senza notch: punti in più dell'isola chiusa. Col notch: zero (resta allineata al notch vero).
+    static var extraSenzaNotch: CGFloat { haNotch ? 0 : extra }
+    /// La larghezza cresce solo di quanto cresce la copertina.
+    static var larghezzaSenzaNotch: CGFloat { 190 + extraSenzaNotch + (haNotch ? 0 : extraLarghezza) }
+    /// Col notch: punti di larghezza in più dell'isola aperta (mai più stretta del normale, quindi mai del notch).
+    static var extraApertaLarghezza: CGFloat { haNotch ? extraLarghezza : 0 }
+    /// Col notch: punti in più dell'isola aperta (tre volte quelli scelti, così si vede).
+    static var extraAperta: CGFloat { haNotch ? extra * 3 : 0 }
+    /// Solo per le prove della build dell'autore (pulsar://isola?senzanotch=1): misura come un monitor senza notch.
+    static var provaSenzaNotch = false
+    /// 25/11, caso Mike: l'altezza VERA della barra dei menu di quello schermo (frame meno visibleFrame), non il valore fisso
+    /// di NSStatusBar.thickness: su monitor grandi con macOS 27 la barra è più alta (lo screenshot di Mike, 82 px a 2x = 41 pt).
+    /// Con la barra che si nasconde da sola visibleFrame arriva in cima: si torna al valore di sistema.
+    static func altezzaBarra(_ s: NSScreen) -> CGFloat {
+        let h = s.frame.maxY - s.visibleFrame.maxY
+        return h >= 18 && h <= 60 ? h : NSStatusBar.system.thickness
+    }
+    /// L'altezza della barra dell'isola chiusa, aggiornata a ogni layout: le viste compatte ne ricavano la loro misura.
+    static var barra: CGFloat = 32
+    /// La copertina nella forma compatta: il margine sopra e sotto cresce con l'altezza (Mike: "screaming for padding").
+    static var margine: CGFloat { 6 + extraSenzaNotch / 4 }
+    static var lato: CGFloat { max(14, min(26, barra - 2 * margine)) }
+    static let cambiata = Notification.Name("pulsar.isolaAltezza")
 }
 
 /// Una fonte dell'isola: musica, avvisi, finestre, widget. Mai lavoro pesante sul filo principale.
@@ -89,6 +150,11 @@ final class IslandModel: ObservableObject {
     var schedaCambiata: (() -> Void)?
     weak var agent: AgentStore?
     @Published var dropHover = false
+    /// 22/11: la maniglia dell'altezza (si vede tenendo premuto ⌥ sull'isola) e il trascinamento in corso.
+    @Published var maniglia = false
+    @Published var trascinando = false
+    /// Solo prove (pulsar://isola?maniglia=1): maniglie visibili anche senza ⌥, per provarle col mouse.
+    var manigliaFissa = false
     @Published var dropNote: DropNote?
     /// 24/10: l'email aperta nel notch (isola-email.swift); finché c'è il pannello accetta la tastiera
     @Published var email: EmailBozza? { didSet { DispatchQueue.main.async { self.dropChanged?() } } }
@@ -192,6 +258,12 @@ struct IslandView: View {
         // 09/11, l'autore: riducendo il notch si vedeva un rettangolo velato ad angoli vivi. I due fondi si scambiavano in
         // dissolvenza mentre la finestra si stringeva, e il contenuto che svaniva veniva tagliato dai bordi della finestra.
         // Ora il fondo è una sagoma sola sempre piena, il suo raggio si anima, e il contenuto sta dentro la stessa sagoma.
+        // 22/11: la maniglia dell'altezza, dentro il bordo in basso. Senza notch sull'isola chiusa, col notch su quella aperta.
+        .overlay(alignment: .bottom) {
+            if model.maniglia, IslandMetrics.haNotch ? isolaAperta : !isolaAperta {
+                ManigliaIsola(model: model).transition(.opacity)
+            }
+        }
         .clipShape(formaIsola)
         .background {
             ZStack {
@@ -366,6 +438,12 @@ final class IslandModule {
     private var hover = false
     private var pinnedOpen = false
     private var hoverWork: DispatchWorkItem?
+    private var opzioneTimer: Timer?
+    /// Solo col mouse sull'isola: ⌥ premuto o lasciato senza muovere il mouse mostra o nasconde le maniglie.
+    private func guardaOpzione() {
+        guard opzioneTimer == nil else { return }
+        opzioneTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.mouseMoved() }
+    }
     private var monitors: [Any] = []
     private var shown = false
     /// 13/11, l'autore: "quando apro il terzo menu e torno su Home si chiude, perché la Home è più stretta e il mouse resta
@@ -403,9 +481,12 @@ final class IslandModule {
     }
     private var notchSize: CGSize {
         let s = screen
-        guard s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea else {
-            return CGSize(width: 190, height: NSStatusBar.system.thickness)   // Mac senza notch: 190 pt in alto al centro
+        guard !IslandMetrics.provaSenzaNotch, s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea else {
+            IslandMetrics.haNotch = false
+            // Mac senza notch: 190 pt in alto al centro, alta quanto la barra dei menu più quanto scelto in Impostazioni → Isola
+            return CGSize(width: IslandMetrics.larghezzaSenzaNotch, height: IslandMetrics.altezzaBarra(s) + IslandMetrics.extraSenzaNotch)
         }
+        IslandMetrics.haNotch = true
         return CGSize(width: s.frame.width - l.width - r.width, height: s.safeAreaInsets.top)
     }
 
@@ -522,6 +603,10 @@ final class IslandModule {
         if let g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: fuori) { monitors.append(g) }
         PeekCenter.shared.onChange = { [weak self] in self?.layout(animated: true) }
         watch.start()
+        NotificationCenter.default.addObserver(forName: IslandMetrics.cambiata, object: nil, queue: .main) { [weak self] _ in
+            self?.layout(animated: false)
+            self?.placeCatcher()
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.layout(animated: false)
             self?.placeCatcher()
@@ -628,6 +713,19 @@ final class IslandModule {
         if !inside, let t = sagomaTenuta {
             if shown, contentFrame(t).insetBy(dx: -6, dy: -6).contains(p) { inside = true } else { sagomaTenuta = nil }
         }
+        // 22/11: con ⌥ sull'isola compare la maniglia dell'altezza. Senza notch l'isola resta chiusa (la maniglia è sua);
+        // col notch si apre come sempre e la maniglia sta sull'isola aperta. Mentre si trascina non sparisce.
+        let opzione = NSEvent.modifierFlags.contains(.option)
+        let vuole = (inside && opzione) || model.manigliaFissa || model.trascinando
+        if model.maniglia != vuole { withAnimation(.easeOut(duration: 0.15)) { model.maniglia = vuole } }
+        // 22/11 sera, l'autore: "si vedano solo premendo il tasto". Premere o lasciare ⌥ senza muovere il mouse non
+        // manda movimenti: finché il mouse è sull'isola si guarda il tasto 10 volte al secondo (niente permessi in più).
+        if inside || model.trascinando { guardaOpzione() } else { opzioneTimer?.invalidate(); opzioneTimer = nil }
+        if inside, opzione || model.manigliaFissa, !IslandMetrics.haNotch {
+            dwellWork?.cancel(); dwellWork = nil
+            return
+        }
+        if model.trascinando { return }
         if inside {
             hoverWork?.cancel(); hoverWork = nil
             if !hover && dwellWork == nil {
@@ -691,6 +789,9 @@ final class IslandModule {
         return all.first { $0.id == id }
     }
 
+    /// La misura verso cui l'ultima animazione sta andando (durante l'animazione win.frame è ancora quella vecchia).
+    private var meta: NSRect = .zero
+
     private func layout(animated: Bool) {
         guard let win else { return }
         let src = current
@@ -704,7 +805,8 @@ final class IslandModule {
         if model.dropHover != catcherRaised { placeCatcher() }
         let state = dropping ? .alert : forced ?? IslandLogic.state(hover: hover, pinnedOpen: pinnedOpen || model.tiles.editing, alert: alert,
                                                 hasContent: src != nil || hover || pinnedOpen || model.tiles.editing, peek: peekItem != nil)
-        model.peek = peekItem
+        // 18/11 consumo: ogni @Published riassegnato, anche uguale, ridisegna tutta l'isola. Si scrive solo se cambia.
+        if model.peek != peekItem { model.peek = peekItem }
         if agentSource?.recentlyDone == true {      // a fine lavoro l'avviso si ritira da solo dopo sei secondi
             DispatchQueue.main.asyncAfter(deadline: .now() + 6.3) { [weak self] in self?.layout(animated: true) }
         }
@@ -713,26 +815,31 @@ final class IslandModule {
         if let a = agentSource, animaSource?.isActive != true,
            IslandLogic.claudeAiLati(agente: SourceOffer(id: a.id, priority: a.priority, active: a.isActive),
                                     scelta: src.map { SourceOffer(id: $0.id, priority: $0.priority, active: $0.isActive) }) {
-            model.leading = a          // 17/10: il razzo a sinistra, le sessioni a destra (anteprima approvata)
-            model.trailing = a
+            if model.leading !== a { model.leading = a }          // 17/10: il razzo a sinistra, le sessioni a destra (anteprima approvata)
+            if model.trailing !== a { model.trailing = a }
         } else {
-            model.leading = src; model.trailing = src
+            if model.leading !== src { model.leading = src }
+            if model.trailing !== src { model.trailing = src }
         }
-        model.isHome = src.map { $0.usesHome } ?? true
+        let casa = src.map { $0.usesHome } ?? true
+        if model.isHome != casa { model.isHome = casa }
         let notch = notchSize
+        IslandMetrics.barra = notch.height
+        // 20/11: notchWidth e notchHeight non sono osservati: se cambiano (altezza scelta, monitor diverso) si ridisegna a mano
+        if model.notchHeight != notch.height || model.notchWidth != notch.width { model.objectWillChange.send() }
         model.notchWidth = notch.width
         model.notchHeight = notch.height
-        model.source = src
+        if model.source !== src { model.source = src }
         if model.state != state { model.state = state }
 
         let sf = screen.frame
         let wing: CGFloat = 46
         let schedaLarga = model.tab == .oggi
-        let w: CGFloat, h: CGFloat
+        var w: CGFloat, h: CGFloat
         switch state {
         case .rest:     w = notch.width + 20;                h = notch.height
         case .compact:  w = notch.width + 2 * wing + 20;     h = notch.height
-        case .peek:     w = peekItem.map { PeekView.width($0, notch: notch.width) } ?? notch.width + 20; h = notch.height + (peekItem?.kind == "cuffie" ? CuffiePeek.altezza + 4 : 28)
+        case .peek:     w = peekItem.map { PeekView.width($0, notch: notch.width) } ?? notch.width + 20; h = notch.height + (peekItem?.kind == "cuffie" ? CuffiePeek.altezza + 4 : (IslandMetrics.haNotch ? 28 : max(0, 26 - notch.height)))   // 25/11: senza notch niente fascia vuota
         case .expanded, .alert:
             // 17/10 sera: pannello attaccato al bordo alto, testa nella fascia del notch: notch + 8 + tessera + 10
             if scrive { w = 600; h = notch.height + 8 + EmailCard.altezza + 10 }
@@ -753,6 +860,11 @@ final class IslandModule {
                 w = freddo ? 580 : 620; h = notch.height + 8 + 128 + 10   // 31/10: senza il secondo riquadro, un pelo più larga del freddo
             }
         }
+        // 22/11: col notch l'altezza scelta alza l'isola aperta (non email e trascinamento, che hanno misure loro)
+        if state == .expanded || state == .alert, !scrive, !dropping {
+            h += IslandMetrics.extraAperta
+            w = min(w + IslandMetrics.extraApertaLarghezza, sf.width - 40)
+        }
         model.width = w
         // il corpo, senza le due spalle da 10 punti in alto (NotchShape): i fianchi della lingua stanno in colonna con questi
         IslandMetrics.visibile = state != .rest ? NSRect(x: sf.midX - w / 2 + 10, y: sf.maxY - h, width: w - 20, height: h) : nil
@@ -765,6 +877,10 @@ final class IslandModule {
             win.orderFrontRegardless()
         }
         shown = show
+        // 18/11 consumo: la stessa misura non si rianima. Prima ogni layout(animated:) faceva 0,55 s di animazione della
+        // finestra anche a misura uguale, e per tutto quel tempo l'isola si ridisponeva a ogni fotogramma.
+        if animated && win.frame == frame && meta == frame && show { return }
+        meta = frame
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = model.tiles.editing ? 0.15 : 0.55
@@ -780,16 +896,111 @@ final class IslandModule {
     }
 }
 
+
 // MARK: - Registro dei moduli (fase 2): l'Isola vale solo con Pulsar Complete
 
 extension IslandModule: ModuloPulsar {
     var id: String { "isola" }
     var nome: String { T("Isola nel notch", "Notch island") }
     var prodotto: Prodotto { .complete }
-    var permessi: [Permesso] { [.accessibilita, .automazione, .registrazioneSchermo, .calendario] }
+    var permessi: [Permesso] { [.accessibilita, .automazione, .registrazioneSchermo, .calendario, .fullImmersione, .bluetooth] }
     var acceso: Bool { enabled }
     func avvia() { start() }                        // start() esce subito se è già partita
     func ferma() { if win != nil { stop() } }
     /// Dalla pagina Isola: l'interruttore della riunione è cambiato.
     func riunioneCambiata() { riunione.rivaluta() }
+}
+
+
+/// 22/11 sera: le maniglie dell'isola, come i bordi di una finestra del Finder. Il bordo in basso cambia l'altezza,
+/// i lati la larghezza (insieme, perché l'isola sta al centro), gli angoli in basso tutte e due. L'isola cambia sotto il
+/// dito mentre si trascina: la misura si legge dalla posizione vera del mouse sullo schermo, non dal gesto, così non
+/// salta quando la finestra cambia misura. Doppio clic su una maniglia: torna Standard.
+struct ManigliaIsola: View {
+    @ObservedObject var model: IslandModel
+    enum Verso { case basso, sinistra, destra, angoloSx, angoloDx }
+    @State private var attiva: Verso?
+    @State private var inizio: (p: NSPoint, h: CGFloat, w: CGFloat)?
+    @State private var sopra: Verso?
+
+    var body: some View {
+        ZStack {
+            presa(.basso, w: 30, h: 4).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, IslandMetrics.haNotch ? 5 : 2)
+            // sull'isola chiusa (bassa) i lati si trascinano ma la lineetta non si vede: si sovrapporrebbe agli angoli
+            HStack {
+                presa(.sinistra, w: 4, h: 14, visibile: IslandMetrics.haNotch)
+                Spacer(minLength: 0)
+                presa(.destra, w: 4, h: 14, visibile: IslandMetrics.haNotch)
+            }.padding(.horizontal, 4).padding(.top, IslandMetrics.haNotch ? model.notchHeight : 0)
+            HStack {
+                presa(.angoloSx, w: 7, h: 7)
+                Spacer(minLength: 0)
+                presa(.angoloDx, w: 7, h: 7)
+            }.frame(maxHeight: .infinity, alignment: .bottom).padding(.horizontal, IslandMetrics.haNotch ? 16 : 6).padding(.bottom, IslandMetrics.haNotch ? 8 : 3)
+        }
+    }
+
+    private func cursore(_ v: Verso) -> NSCursor {
+        switch v {
+        case .basso: return .frameResize(position: .bottom, directions: .all)
+        case .sinistra: return .frameResize(position: .left, directions: .all)
+        case .destra: return .frameResize(position: .right, directions: .all)
+        case .angoloSx: return .frameResize(position: .bottomLeft, directions: .all)
+        case .angoloDx: return .frameResize(position: .bottomRight, directions: .all)
+        }
+    }
+
+    private func presa(_ v: Verso, w: CGFloat, h: CGFloat, visibile: Bool = true) -> some View {
+        let accesa = attiva == v || (attiva == nil && sopra == v)
+        let forma = (v == .angoloSx || v == .angoloDx) ? AnyShape(Circle()) : AnyShape(Capsule())
+        return forma.fill(Color.white.opacity(!visibile && !accesa ? 0 : accesa ? 1 : 0.55))
+            .frame(width: attiva == v ? w * (h > w ? 1.4 : 1.25) : w, height: attiva == v ? h * (h > w ? 1.25 : 1.4) : h)
+            .shadow(color: .white.opacity(attiva == v ? 0.45 : 0), radius: 4)
+            .padding(8).contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.15), value: accesa)
+            .onHover { dentro in
+                sopra = dentro ? v : (sopra == v ? nil : sopra)
+                if dentro { cursore(v).push() } else if attiva == nil { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in trascina(v) }
+                .onEnded { _ in
+                    attiva = nil; inizio = nil; model.trascinando = false
+                    if sopra != v { NSCursor.pop() }
+                })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { IslandMetrics.scegli("standard") })
+            .help(T("Trascina per cambiare la misura, doppio clic per Standard", "Drag to resize, double-click for Standard"))
+    }
+
+    private func trascina(_ v: Verso) {
+        let p = NSEvent.mouseLocation          // punti dello schermo: y verso l'alto
+        if inizio == nil {
+            inizio = (p, IslandMetrics.extra, IslandMetrics.extraLarghezza)
+            attiva = v; model.trascinando = true
+            cursore(v).set()
+        }
+        guard let i = inizio else { return }
+        Self.applica(v, da: i, a: p)
+        cursore(v).set()
+    }
+
+    /// Il conto del trascinamento, uguale per il mouse vero e per la prova (pulsar://isola?provamaniglia=).
+    static func applica(_ v: Verso, da i: (p: NSPoint, h: CGFloat, w: CGFloat), a p: NSPoint) {
+        let giu = i.p.y - p.y                  // in giù = più alta
+        let k: CGFloat = IslandMetrics.haNotch ? 3 : 1    // col notch l'isola aperta cresce di 3 pt per punto
+        let fuori: CGFloat = v == .sinistra || v == .angoloSx ? i.p.x - p.x : p.x - i.p.x
+        if v != .sinistra && v != .destra { IslandMetrics.imposta(i.h + giu / k) }
+        if v != .basso { IslandMetrics.impostaLarghezza(i.w + 2 * fuori) }   // il bordo segue il dito: l'isola cresce dai due lati
+    }
+
+    /// Prova (solo build dell'autore): muove un punto finto di (dx, dy) in 40 passi da 16 ms, come un dito che trascina.
+    static func prova(_ v: Verso, dx: CGFloat, dy: CGFloat) {
+        let i = (p: NSPoint(x: 0, y: 0), h: IslandMetrics.extra, w: IslandMetrics.extraLarghezza)
+        for n in 1...40 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) * 0.016) {
+                let t = CGFloat(n) / 40
+                applica(v, da: i, a: NSPoint(x: dx * t, y: -dy * t))
+            }
+        }
+    }
 }

@@ -238,19 +238,25 @@ struct SchedaManutenzione: View {
     }
 
     private var elenco: some View {
-        VStack(spacing: 6) {
+        // 21/11: come il menu Wi-Fi del Mac: righe dritte sul pannello, un filo fra l'una e l'altra, niente riquadri
+        VStack(spacing: 0) {
             riga("arrow.down.app", T("Aggiornamenti delle app", "App updates"), T("Quali app hanno una versione nuova", "Which apps have a newer version")) { m.controllaAggiornamenti() }
+            filo
             riga("sparkles", T("Pulizia", "Cleaner"), T("Cache, log e resti di app tolte", "Caches, logs and leftovers")) { m.scansiona() }
+            filo
             riga("trash", T("Disinstalla un'app", "Uninstall an app"), T("L'app e i suoi resti, nel Cestino", "The app and its leftovers, to the Trash")) {
                 PannelloBarra.shared.chiudi(); DispatchQueue.main.async { Manutenzione.shared.scegliApp(); PannelloBarra.shared.riapriSu("manutenzione") }
             }
         }
     }
 
+    private var filo: some View { Rectangle().fill(s.t1.opacity(s.chiaro ? 0.08 : 0.07)).frame(height: 1).padding(.leading, 46) }
+
     private func riga(_ simbolo: String, _ titolo: String, _ sotto: String, _ azione: @escaping () -> Void) -> some View {
         Button(action: azione) {
             HStack(spacing: 10) {
-                Image(systemName: simbolo).font(.system(size: 13)).foregroundStyle(s.t2).frame(width: 18)
+                Image(systemName: simbolo).font(.system(size: 12)).foregroundStyle(s.t1)
+                    .frame(width: 26, height: 26).background(Circle().fill(s.card))   // il disco delle voci del menu
                 VStack(alignment: .leading, spacing: 1) {
                     Text(titolo).font(.system(size: 12.5, weight: .regular)).foregroundStyle(s.t1)
                     Text(sotto).font(.system(size: 10.5)).foregroundStyle(s.t2).lineLimit(1)
@@ -259,8 +265,6 @@ struct SchedaManutenzione: View {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(s.t3)
             }
             .padding(.horizontal, 10).frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(s.card))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(s.chiaro ? 0 : 0.06), lineWidth: 1))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -279,7 +283,8 @@ struct SchedaManutenzione: View {
                         Text("\(a.attuale) → \(a.nuova)").font(.system(size: 11).monospacedDigit()).foregroundStyle(s.t2)
                     }
                     .padding(.horizontal, 10).frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(s.card)).contentShape(Rectangle())
+                    .overlay(alignment: .bottom) { Rectangle().fill(s.t1.opacity(s.chiaro ? 0.08 : 0.07)).frame(height: 1).padding(.horizontal, 10) }
+                    .contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
             nota(T("Un clic apre l'app o l'App Store per aggiornarla.", "Click to open the app or the App Store to update."))

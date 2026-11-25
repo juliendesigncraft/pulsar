@@ -66,6 +66,7 @@ final class RiunioneSource: IslandSource {
     private func ricontrolla(cambiata: Bool) {
         let ora = isActive
         if ora != eraAttiva || (cambiata && ora) {
+            // 24/11: la luce che reagisce si accende quando la riunione entra nei suoi 5 minuti
             eraAttiva = ora
             onChange?()
         }

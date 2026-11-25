@@ -3,7 +3,20 @@ import CoreAudio
 import AppKit
 import SwiftUI
 
-func T(_ it: String, _ en: String) -> String { pulsarItalian ? it : en }
+func T(_ it: String, _ en: String) -> String { Traduzioni.registra(it, en); return pulsarItalian ? it : en }
+
+/// 22/11: la ricerca delle Impostazioni trova una riga anche scrivendo nell'altra lingua. Ogni T() ricorda la coppia.
+enum Traduzioni {
+    private static var altra: [String: String] = [:]
+    private static let lucchetto = NSLock()
+    static func registra(_ it: String, _ en: String) {
+        guard it != en else { return }
+        lucchetto.lock(); defer { lucchetto.unlock() }
+        if altra[it] == nil { altra[it] = en; altra[en] = it }
+    }
+    /// Il testo nell'altra lingua, se è passato da T(); altrimenti vuoto.
+    static func altraLingua(_ s: String) -> String { lucchetto.lock(); defer { lucchetto.unlock() }; return altra[s] ?? "" }
+}
 
 @discardableResult
 func shell(_ path: String, _ args: [String]) -> (status: Int32, out: String) {

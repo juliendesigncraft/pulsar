@@ -3,6 +3,7 @@
 // l'autore: "io non vedo le nuove cose che vedo qua"; "così come un widget per tempo di utilizzo". Gli sfondi no.
 import SwiftUI
 import AppKit
+import CoreBluetooth
 
 // MARK: - Controlli (al posto dei pulsanti a sinistra del notch, che ora sono la stella)
 
@@ -40,7 +41,8 @@ final class SysToggles: ObservableObject {
     func refresh() {
         q.async { [self] in
             let w = wifiPort.map { Self.run("/usr/sbin/networksetup", ["-getairportpower", $0]).contains(": On") }
-            let b = bt.map { $0.0() != 0 }
+            // 24/11: leggere l'interruttore fa partire la richiesta Bluetooth di macOS. Senza permesso si mostra come tasto semplice.
+            let b = CBManager.authorization == .allowedAlways ? bt.map { $0.0() != 0 } : nil
             DispatchQueue.main.async { self.wifi = w; self.bluetooth = b }
         }
     }
@@ -49,6 +51,11 @@ final class SysToggles: ObservableObject {
         q.async { [self] in if let p = wifiPort { _ = Self.run("/usr/sbin/networksetup", ["-setairportpower", p, on ? "on" : "off"]) } }
     }
     func setBluetooth(_ on: Bool) {
+        // senza permesso il primo tocco chiede il Bluetooth (con la spiegazione di Pulsar), non spegne niente
+        guard CBManager.authorization == .allowedAlways else {
+            Permessi.chiedi(.bluetooth) { [weak self] _ in self?.refresh() }
+            return
+        }
         bluetooth = on
         q.async { [self] in bt?.1(on ? 1 : 0) }
     }
@@ -158,15 +165,27 @@ private struct PowerTile: View {
             ("power", T("Spegni", "Shut down"), { Power.ask(T("Spegnere il Mac?", "Shut down your Mac?"), "shut down") }),
         ]
         let n = cells == 1 ? 2 : 4
+        // 18/11, un cliente: a due celle "Restart" e "Shut down" erano tagliati. Dentro la tessera restano 76 pt (96 meno
+        // 10 per lato) e due righe da 44 + 6 ne volevano 94. A due celle ora sono due righe da 35, icona e nome affiancati.
+        let dueRighe = cells == 2
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cells >= 3 ? 4 : 2), spacing: 6) {
             ForEach(Array(all.prefix(n).enumerated()), id: \.offset) { _, a in
                 Button(action: a.2) {
-                    VStack(spacing: 3) {
-                        Image(systemName: a.0).font(.system(size: 13, weight: .regular))
-                        if cells > 1 { Text(a.1).font(.system(size: 9.5)) }
+                    Group {
+                        if dueRighe {
+                            HStack(spacing: 5) {
+                                Image(systemName: a.0).font(.system(size: 12, weight: .regular))
+                                Text(a.1).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                        } else {
+                            VStack(spacing: 3) {
+                                Image(systemName: a.0).font(.system(size: 13, weight: .regular))
+                                if cells > 1 { Text(a.1).font(.system(size: 9.5)).lineLimit(1) }
+                            }
+                        }
                     }
                     .foregroundStyle(Color.primary.opacity(0.85))
-                    .frame(maxWidth: .infinity).frame(height: cells > 1 ? 44 : 34)
+                    .frame(maxWidth: .infinity).frame(height: dueRighe ? 35 : cells > 1 ? 44 : 34)
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Volta.card2))
                     .contentShape(Rectangle())
                 }

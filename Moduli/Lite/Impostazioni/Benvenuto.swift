@@ -264,16 +264,26 @@ private struct SchermataModuli: View {
     @Environment(\.matte) private var m
 
     var body: some View {
+        // 18/11, un cliente di Pulsar Complete: "you can't progress as the window is a fixed size and options are hidden".
+        // Con tutti i moduli sbloccati (13 righe) la lista era più alta della finestra fissa: SwiftUI la centrava e il titolo
+        // usciva sopra, Continua e Indietro sotto. Ora il titolo sta fermo e solo la lista scorre nello spazio che resta.
         PaginaRileggi {
             VStack(alignment: .leading, spacing: 14) {
                 Intestazione(titolo: T("Cosa accendere", "What to turn on"),
                              nota: T("I moduli spenti non girano e non chiedono permessi.",
                                      "Modules you turn off don't run and don't ask for permissions."))
-                GruppoImpostazioni {
-                    ForEach(VoceBenvenuto.tutte, id: \.id) { v in RigaModulo(voce: v) }
+                    .padding(.horizontal, 28)
+                ScrollView(.vertical) {
+                    GruppoImpostazioni {
+                        ForEach(VoceBenvenuto.tutte, id: \.id) { v in RigaModulo(voce: v) }
+                    }
+                    .padding(.leading, 28)
+                    .padding(.trailing, 28)      // la barra di scorrimento sta nel margine, mai sopra gli interruttori
+                    .padding(.bottom, 4)
                 }
+                .scrollIndicators(.automatic)
+                .frame(maxHeight: .infinity)
             }
-            .padding(.horizontal, 28)
             .padding(.top, 8)
         }
     }
@@ -391,6 +401,8 @@ private struct SchedaPermesso: View {
         case .microfono: return "mic.fill"
         case .riconoscimentoVocale: return "waveform"
         case .calendario: return "calendar"
+        case .fullImmersione: return "moon.fill"
+        case .bluetooth: return "dot.radiowaves.left.and.right"
         }
     }
 }

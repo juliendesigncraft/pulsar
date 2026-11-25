@@ -194,6 +194,10 @@ struct ThemeSurface<S: Shape>: ViewModifier {
         switch mode {
         case .notte, .bianco, .carbone: content.background(shape.fill(solid))
         case .sfondo: content.glassEffect(.regular.tint(veil), in: shape)
+        // 18/11: tema Mac. Con "Effetto vetro" il vetro di sistema senza tinta, come il Centro di Controllo; senza, il fondo del Mac
+        case .mac:
+            if Impostazioni.bool(.vetroPannelli) { content.glassEffect(.regular, in: shape) }
+            else { content.background(shape.fill(solid)) }
         }
     }
 }

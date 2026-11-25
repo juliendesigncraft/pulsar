@@ -18,13 +18,14 @@ import AppKit
 import SwiftUI
 
 enum PulsarTema: String, CaseIterable {
+    case mac = "mac"                                                                   // 18/11: come il Mac, il primo
     case darkMatte = "dark-matte", whiteMatte = "white-matte", carbone = "carbone"   // 12/11: Carbone
-    var title: String { switch self { case .darkMatte: return "Dark Matte"; case .whiteMatte: return "White Matte"; case .carbone: return T("Carbone", "Carbon") } }
-    var look: AgentMode { switch self { case .darkMatte: return .notte; case .whiteMatte: return .bianco; case .carbone: return .carbone } }
+    var title: String { switch self { case .mac: return "Mac"; case .darkMatte: return "Dark Matte"; case .whiteMatte: return "White Matte"; case .carbone: return T("Carbone", "Carbon") } }
+    var look: AgentMode { switch self { case .mac: return .mac; case .darkMatte: return .notte; case .whiteMatte: return .bianco; case .carbone: return .carbone } }
     var chiaro: Bool { self == .whiteMatte }
 
     static var attuale: PulsarTema {
-        PulsarTema(rawValue: Impostazioni.string(.pulsarTema) ?? "") ?? (AgentMode.saved == .bianco ? .whiteMatte : AgentMode.saved == .carbone ? .carbone : .darkMatte)
+        PulsarTema(rawValue: Impostazioni.string(.pulsarTema) ?? "") ?? (AgentMode.saved == .mac ? .mac : AgentMode.saved == .bianco ? .whiteMatte : AgentMode.saved == .carbone ? .carbone : .darkMatte)
     }
 }
 
@@ -36,6 +37,8 @@ enum Temi {
         Impostazioni.set(t.rawValue, .pulsarTema)
         setLook(t.look)
         scrivi(t)
+        // 18/11: il tema Mac segue il Mac, non lo cambia: sfondo, cartelle, icone e chiaro/scuro di macOS restano del cliente
+        if t == .mac { return }
         // 25/10: per chi compra sfondo e cartelle scelte, se ha acceso "Cambia anche sfondo e cartelle" (temi-scrivania.swift)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { TemiScrivania.applica(t) }
         // macOS chiaro o scuro: lo stesso comando dell'interruttore Dark Mode (permesso Automazione già chiesto lì).

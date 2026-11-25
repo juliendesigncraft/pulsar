@@ -491,7 +491,7 @@ private enum Ghiera {
     static var scheme: ColorScheme { mode.scheme }
     static var face: AnyShapeStyle {
         switch mode {
-        case .notte, .bianco, .carbone: return AnyShapeStyle(LinearGradient(colors: [Night.barTop, Night.bar], startPoint: .top, endPoint: .bottom))
+        case .notte, .bianco, .carbone, .mac: return AnyShapeStyle(LinearGradient(colors: [Night.barTop, Night.bar], startPoint: .top, endPoint: .bottom))
         case .sfondo: return AnyShapeStyle(Color.primary.opacity(0.06))
         }
     }
@@ -512,6 +512,9 @@ private struct GhieraSurface: ViewModifier {
         // Dark e White Matte: fondo sulla scheda grafica (bordi.swift), così la goccia si deforma senza perdere fotogrammi
         case .notte, .bianco, .carbone: content.background(DockLayerFill(r: DialView.r, look: edge, top: NSColor(edge.joinTop > 0.5 ? Night.bar : Night.barTop), bottom: NSColor(Night.bar)))
         case .sfondo: content.glassEffect(.regular.tint(Color(nsColor: wall.info(edge).veil)), in: shape)   // Liquid Glass + velo dello sfondo
+        case .mac:      // 18/11: tema Mac, vetro di sistema se acceso
+            if Impostazioni.bool(.vetroPannelli) { content.glassEffect(.regular, in: shape) }
+            else { content.background(DockLayerFill(r: DialView.r, look: edge, top: NSColor(Night.barTop), bottom: NSColor(Night.bar))) }
         }
     }
 }

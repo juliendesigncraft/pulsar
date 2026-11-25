@@ -170,7 +170,7 @@ private struct YouTubeCompactArt: View {
             if let t = src.thumb { Image(nsImage: t).resizable().scaledToFill() }
             else { Image(systemName: "play.rectangle.fill").font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.8)) }
         }
-        .frame(width: 26, height: 20)
+        .frame(width: IslandMetrics.lato * 1.3, height: IslandMetrics.lato)   // 20/11: come la copertina, con respiro
         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }

@@ -325,7 +325,7 @@ struct IslandPanelContent: View {
                     } else if model.tab == .oggi {
                         IslandOggi(model: model)
                     } else {
-                        IslandCasa(model: model).frame(height: 128)
+                        IslandCasa(model: model).frame(height: 128 + IslandMetrics.extraAperta)
                     }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 10)

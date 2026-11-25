@@ -5,7 +5,7 @@
 import Foundation
 
 /// I permessi di macOS che un modulo può chiedere: li mostrano la pagina Permessi e il benvenuto (fase 3).
-enum Permesso: String, CaseIterable { case accessibilita, automazione, registrazioneSchermo, microfono, riconoscimentoVocale, calendario }
+enum Permesso: String, CaseIterable { case accessibilita, automazione, registrazioneSchermo, microfono, riconoscimentoVocale, calendario, fullImmersione, bluetooth }
 
 protocol ModuloPulsar: AnyObject {
     var id: String { get }

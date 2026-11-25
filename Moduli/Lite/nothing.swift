@@ -29,8 +29,10 @@ final class AmbientSource: IslandSource {
 private struct RazzoEGlifo: View {
     private static let turno = 7.0
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-            let razzo = Int(ctx.date.timeIntervalSinceReferenceDate / Self.turno) % 2 == 0
+        // 21/11: si ridisegna solo al cambio di turno (ogni 7 s), non due volte al secondo: CPU a riposo
+        let inizio = Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / Self.turno).rounded(.down) * Self.turno)
+        TimelineView(.periodic(from: inizio, by: Self.turno)) { ctx in
+            let razzo = Int((ctx.date.timeIntervalSinceReferenceDate + 0.01) / Self.turno) % 2 == 0
             ZStack {
                 if razzo {
                     Razzo(phase: .idle, pixel: 1.15, flame: 0.6).frame(width: 18, height: 25).clipped().transition(.opacity)

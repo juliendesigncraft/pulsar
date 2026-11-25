@@ -64,8 +64,10 @@ struct NotchShape: Shape {
 struct PixelGlyph: View {
     let palette: [Color]
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.16)) { ctx in
-            let t = Int(ctx.date.timeIntervalSinceReferenceDate / 0.16)
+        // 21/11: con Prestazioni basse cambia tre volte meno spesso (resta vivo, costa un terzo)
+        let passo = Leggera.on ? 0.48 : 0.16
+        TimelineView(.periodic(from: .now, by: passo)) { ctx in
+            let t = Int(ctx.date.timeIntervalSinceReferenceDate / passo)
             Grid(horizontalSpacing: 1.5, verticalSpacing: 1.5) {
                 ForEach(0..<3, id: \.self) { r in
                     GridRow {

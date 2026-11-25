@@ -20,7 +20,7 @@ enum SalutoAvvio {
     static func mostra(forza: Bool = false) {
         guard forza || acceso, finestra == nil else { return }
         let sc = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
-        var collo = CGSize(width: 190, height: NSStatusBar.system.thickness)
+        var collo = CGSize(width: 190, height: IslandMetrics.altezzaBarra(sc))
         if sc.safeAreaInsets.top > 0, let l = sc.auxiliaryTopLeftArea, let r = sc.auxiliaryTopRightArea {
             collo = CGSize(width: sc.frame.width - l.width - r.width, height: sc.safeAreaInsets.top)
         }

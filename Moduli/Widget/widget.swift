@@ -64,9 +64,13 @@ struct TileRow: View {
             if tiles.editing {
                 Button { tiles.layout.remove(t.id) } label: {
                     Image(systemName: "minus.circle.fill").font(.system(size: 16)).foregroundStyle(Night.red, Color.primary.opacity(0.9))
+                        .background(Circle().fill(Volta.card).padding(-2))   // anello del colore della tessera: bollino sopra il contenuto
                 }
                 .buttonStyle(.plain)
-                .offset(x: -5, y: -5)
+                // 18/11, l'autore: "bisogna solo spostare un po' in basso perché si taglia". Fuori dall'angolo (-5) la cornice
+                // dell'isola lo tagliava a metà; ora sta dentro, nel margine di 10 pt della tessera, intero.
+                .padding(5)
+                .help(T("Togli dalla riga", "Remove from the row"))
                 HStack { Spacer(); handle(t) }
             }
         }
