@@ -24,7 +24,9 @@ enum SalutoAvvio {
         if sc.safeAreaInsets.top > 0, let l = sc.auxiliaryTopLeftArea, let r = sc.auxiliaryTopRightArea {
             collo = CGSize(width: sc.frame.width - l.width - r.width, height: sc.safeAreaInsets.top)
         }
-        let larga: CGFloat = 500, alta = collo.height + 100 + 8   // 13/11 sera: il riquadro (100) sotto la fascia del notch, più il margine sotto
+        // 29/11, l'autore (versione A dell'anteprima docs/anteprima-avvio-nuovo.html): più stretto e più alto, e la fascia sotto
+        // il notch fisico non è più vuota: il cielo arriva fino in alto e il notch vero sta in mezzo alle stelle.
+        let larga: CGFloat = 400, alta = collo.height + 112 + 8
         let p = NSPanel(contentRect: NSRect(x: sc.frame.midX - larga / 2, y: sc.frame.maxY - alta, width: larga, height: alta),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.ignoresMouseEvents = true
@@ -60,18 +62,21 @@ private struct VistaSaluto: View {
                 NotchShape(shoulder: Self.spalla, bottom: aperto ? Self.raggio + Self.margine : 10).fill(Color.black)
                 // 13/11, l'autore: "aggiungi un margine di contorno": stelle e razzo dentro un riquadro staccato dai bordi
                 // (12 pt ai lati e in basso, sotto la fascia del notch), come le card dell'isola
+                // 29/11, l'autore: "la fascia vuota che appartiene al notch fisico" e "lo sfondo del razzo un po' spento". Ora il
+                // cielo parte dal bordo dello schermo: in alto è nero e si fonde col notch fisico, poi sale verso i toni del tema
+                // (FondoSaluto). Il razzo resta nella parte sotto il notch; al decollo sparisce dentro il notch.
                 VStack(spacing: 0) {
-                    Spacer().frame(height: SalutoAvvio.perReel ? Self.margine : collo.height)          // 13/11 sera, l'autore: il notch vero copriva la punta del razzo
+                    if SalutoAvvio.perReel { Spacer().frame(height: Self.margine) }
                     ZStack {
-                        RoundedRectangle(cornerRadius: Self.raggio, style: .continuous).fill(Color(white: 0.075))
-                        Cielo(nato: nato).clipShape(RoundedRectangle(cornerRadius: Self.raggio, style: .continuous))
+                        FondoSaluto(notch: SalutoAvvio.perReel ? 0 : collo.height)
+                        Cielo(nato: nato, colore: Theme.light ? Volta.Scala(chiaro: true).t2 : .white)
                         Razzo(phase: fase, pixel: 3.6)
                             .id(fase == .launch)          // il decollo parte da quando cambia fase (il razzo conta dal suo arrivo)
-                            .frame(width: 56).frame(maxHeight: .infinity)   // alta quanto il riquadro: al decollo esce dal suo bordo
-                            .offset(y: dentro ? 0 : 12)
+                            .frame(width: 56).frame(maxHeight: .infinity)
+                            .offset(y: (SalutoAvvio.perReel ? 0 : collo.height / 2) + (dentro ? 0 : 12))   // al centro della parte sotto il notch
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: Self.raggio, style: .continuous))   // il razzo esce dal bordo del riquadro, non dalla sua cornice
-                    .overlay(RoundedRectangle(cornerRadius: Self.raggio, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+                    .clipShape(BassoTondo(raggio: Self.raggio, sopra: SalutoAvvio.perReel))
+                    .overlay(BassoTondo(raggio: Self.raggio, sopra: SalutoAvvio.perReel, aperto: true).stroke(Color.white.opacity(Theme.light ? 0.12 : 0.07), lineWidth: 1))
                     .padding(.horizontal, Self.spalla + Self.margine).padding(.bottom, Self.margine)
                 }
                 .opacity(dentro ? 1 : 0)
@@ -87,6 +92,49 @@ private struct VistaSaluto: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.35) { withAnimation(Self.curva) { aperto = false } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: fine)
         }
+    }
+}
+
+/// 29/11: il fondo del saluto, uguale in ogni tema nella parte alta (nero, si fonde col notch fisico) e coi toni del tema
+/// sotto: Carbone grafite caldo, Dark Matte grafite blu, Mac come il Mac, White Matte e Mac chiaro i grigi chiari. In basso
+/// un velo leggero dell'accento (l'azzurro di Spazio, o l'accento di sistema in Carbone e Mac).
+private struct FondoSaluto: View {
+    let notch: CGFloat
+    var body: some View {
+        GeometryReader { geo in
+            let s = Volta.Scala(chiaro: Theme.light)
+            let h = max(1, geo.size.height), n = min(0.6, notch / h)
+            ZStack {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: n * 0.6),
+                    .init(color: s.body, location: min(0.95, n + 0.12)),
+                    .init(color: Theme.light ? s.body : s.card2, location: 1)], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [s.a2.opacity(Theme.light ? 0.10 : 0.16), s.a2.opacity(0)], center: .bottom,
+                               startRadius: 0, endRadius: geo.size.width * 0.55)
+                    .offset(y: 20)
+            }
+        }
+    }
+}
+
+/// Il riquadro del saluto: angoli tondi solo in basso, perché in alto tocca il bordo dello schermo (dentro il nero del notch).
+/// `aperto`: senza il lato in alto, per il filo di contorno. `sopra`: tondo anche in alto (riquadro staccato, solo per il reel).
+private struct BassoTondo: Shape {
+    let raggio: CGFloat
+    var sopra = false
+    var aperto = false
+    func path(in r: CGRect) -> Path {
+        if sopra { return Path(roundedRect: r, cornerRadius: raggio, style: .continuous) }
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - raggio))
+        p.addQuadCurve(to: CGPoint(x: r.minX + raggio, y: r.maxY), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX - raggio, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.maxY - raggio), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        if !aperto { p.closeSubpath() }
+        return p
     }
 }
 
