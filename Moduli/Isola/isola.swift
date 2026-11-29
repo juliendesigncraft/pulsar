@@ -896,6 +896,13 @@ final class IslandModule {
     }
 }
 
+// 25/11: la luce che reagisce (Moduli/Luce) prende il posto dell'isola mentre è accesa: una sola isola, mai due sovrapposte.
+extension IslandModule {
+    func velaPerLuce(_ nascosta: Bool) {
+        guard let w = win else { return }
+        NSAnimationContext.runAnimationGroup { c in c.duration = nascosta ? 0.18 : 0.3; w.animator().alphaValue = nascosta ? 0 : 1 }
+    }
+}
 
 // MARK: - Registro dei moduli (fase 2): l'Isola vale solo con Pulsar Complete
 

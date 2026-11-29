@@ -1049,6 +1049,7 @@ final class DialModule {
         }
         store.mode = .timer
         sound?.reveal(hideAfter: 4)
+        LuceReagisce.shared.accendi(.timer, testo: T("Timer finito", "Timer done"))   // 24/11: la luce che reagisce
     }
 
     func toggle() { sound?.toggle() }

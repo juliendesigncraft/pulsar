@@ -62,6 +62,9 @@ struct PaginaIsola: View {
                         GruppoImpostazioni(T("Luce", "Light")) {
                             RigaInterruttore(T("LED sempre acceso nel notch", "Always-on notch LED"), valore: { AmbientSource.enabled }) { Self.i?.impostaLED($0) }
                             RigaInterruttore(T("Bordo dello schermo a ritmo", "Screen edge to the beat"), valore: { EdgeGlow.enabled }) { EdgeGlow.enabled = $0 }
+                            // 29/11: la luce che corre lungo il bordo quando succede qualcosa (Moduli/Luce)
+                            RigaInterruttore(T("Luce che reagisce", "Reactive light"), valore: { LuceReagisce.shared.accesa }) { LuceReagisce.shared.accesa = $0 }
+                            RigaInterruttore(T("Con i suoni", "With sounds"), valore: { LuceReagisce.shared.suoni }) { LuceReagisce.shared.suoni = $0 }
                         }
                     }
                     .attenuata(!Self.acceso)

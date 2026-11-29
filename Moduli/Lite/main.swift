@@ -414,7 +414,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         isola.dialStore = dial.store
         isola.model.dial = dial
         isola.agentStore = agent.store
-        // 25/11: la luce che reagisce è solo nella build dell'autore
+        // 29/11: la luce che reagisce per tutti, spenta di serie (Impostazioni, pagina Isola)
+        LuceReagisce.shared.store = agent.store
+        LuceReagisce.shared.velaIsola = { [weak isola = self.isola] h in isola?.velaPerLuce(h) }
+        LuceReagisce.shared.avvia()
         isola.model.openGrid = { [weak self] in self?.griglia.open() }
         isola.model.toggleTheme = { [weak self] in self?.agent.cycleMode() }
         collegaPagineLite()
