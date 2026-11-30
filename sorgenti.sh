@@ -45,7 +45,7 @@ LIBRERIE=(-I Vendor/libwebp/include -L Vendor/libwebp/lib -framework IOBluetooth
 # così i loro nomi non si scontrano con quelli di Pulsar. Uso: kit_rowline <cartella> [flag di swiftc...],
 # poi nella compilazione di Pulsar si aggiungono $(kit_flag <cartella>).
 ROWLINE_KIT=(Moduli/Rowline/Kit/api.swift Moduli/Rowline/Kit/motore.swift Moduli/Rowline/Kit/tasti.swift Moduli/Rowline/Kit/pannello.swift
-  Moduli/Rowline/Kit/barra.swift Moduli/Rowline/Kit/extra.swift Moduli/Rowline/Kit/reticolo.swift)
+  Moduli/Rowline/Kit/barra.swift Moduli/Rowline/Kit/extra.swift Moduli/Rowline/Kit/reticolo.swift Moduli/Rowline/Kit/bordo.swift)
 MODULI+=(Moduli/Rowline/rowline.swift)
 kit_rowline() {
   local out="$1"; shift

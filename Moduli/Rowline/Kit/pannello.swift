@@ -496,6 +496,7 @@ struct VistaRegole: View {
     @ObservedObject private var barra = Barra.shared
     @ObservedObject private var gesto = Gesto.shared
     @ObservedObject private var ant = Anteprime.shared
+    @ObservedObject private var bordo = Bordo.shared
     @State private var tasti = TastiVisti.shared.acceso
     @State private var lingua = linguaInglese ? "en" : "it"
     @State private var griglia = Reticolo.misura
@@ -520,6 +521,13 @@ struct VistaRegole: View {
                 if ant.accese && !ant.permesso {
                     Text(T("Servono le anteprime: Impostazioni → Privacy → Registrazione schermo → Rowline.", "Needs Settings → Privacy → Screen Recording → Rowline."))
                         .font(.system(size: 11)).foregroundStyle(t.t2).padding(.vertical, 8)
+                }
+                // 29/11: il ventaglio dal bordo, spento di serie
+                riga("sidebar.left", T("Finestre dal bordo", "Windows from the edge"), Toggle("", isOn: $bordo.acceso))
+                if bordo.acceso {
+                    riga("arrow.left.and.right", T("Bordo", "Edge"), Picker("", selection: $bordo.lato) {
+                        ForEach(LatoBordo.allCases, id: \.self) { Text($0.titolo).tag($0) }
+                    }.pickerStyle(.menu).frame(width: 150))
                 }
                 riga("square.grid.3x3", T("Griglia (⌃⌥⌘G)", "Grid (⌃⌥⌘G)"), Picker("", selection: $griglia) {
                     ForEach(Reticolo.misure, id: \.self) { Text($0.replacingOccurrences(of: "x", with: " × ")).tag($0) }

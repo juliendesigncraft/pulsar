@@ -22,6 +22,12 @@ struct PaginaRowline: View {
                         RigaTasto(T("Finestre", "Windows"), tasto: T("Riordina le finestre", "Tidy up windows")) { ModuloRowline.shared.riordina() }
                     }
                     .attenuata(!Self.acceso)
+                    // 29/11: il ventaglio dal bordo, spento di serie
+                    GruppoImpostazioni(T("Finestre dal bordo", "Windows from the edge")) {
+                        RigaInterruttore(T("Ventaglio dal bordo", "Edge fan"), valore: { ModuloRowline.shared.bordo }) { ModuloRowline.shared.bordo = $0 }
+                        RigaScelta(T("Bordo", "Edge"), opzioni: [(id: "sinistra", titolo: T("Sinistra", "Left")), (id: "destra", titolo: T("Destra", "Right"))],
+                                   valore: { ModuloRowline.shared.bordoDestra ? "destra" : "sinistra" }) { ModuloRowline.shared.bordoDestra = ($0 == "destra") }
+                    }
                 } }
             }
         }

@@ -6,6 +6,10 @@ import RowlineKit
 
 final class ModuloRowline: ModuloPulsar {
     static let shared = ModuloRowline()
+    /// 29/11: il ventaglio dal bordo è indipendente dalla fila: parte all'avvio di Pulsar anche con Rowline spento.
+    private init() {
+        DispatchQueue.main.async { RowlineKit.avviaBordo(cartellaPulsar: Cartelle.dati) }
+    }
     private var partito = false
     private var annullato = false     // spento durante l'attesa della vecchia app: l'attesa non deve più farlo partire
 
@@ -35,6 +39,18 @@ final class ModuloRowline: ModuloPulsar {
 
     func apriPannello() { RowlineKit.apriPannello() }
     func riordina() { RowlineKit.riordina() }
+    var bordo: Bool {
+        get { RowlineKit.bordo }
+        set {
+            RowlineKit.bordo = newValue
+            // 29/11: senza Accessibilità il ventaglio non vede le finestre: si chiede qui, quando lo accendi (permessi solo quando servono)
+            if newValue, !RowlineKit.haPermesso { Permessi.chiedi(.accessibilita) { _ in } }
+        }
+    }
+    var bordoDestra: Bool {
+        get { RowlineKit.bordoDestra }
+        set { RowlineKit.bordoDestra = newValue }
+    }
     var inFila: Bool {
         get { RowlineKit.inFila }
         set { RowlineKit.inFila = newValue }

@@ -39,6 +39,7 @@ public enum RowlineKit {
         Gesto.shared.avvia()
         Barra.shared.avvia()
         Foglio.shared.avvia()
+        Bordo.shared.prepara()            // 29/11: il ventaglio dal bordo (spento di serie)
         // chiusa da fuori (pkill, build.sh, logout): prima di uscire rimette in vista le finestre parcheggiate
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             Motore.shared.libera()
@@ -80,4 +81,19 @@ public enum RowlineKit {
         set { Motore.shared.acceso = newValue }
     }
     public static var haPermesso: Bool { AXIsProcessTrusted() }
+    /// 29/11: il ventaglio dal bordo vive anche con la fila spenta (l'autore tiene Rowline spento): parte da solo.
+    public static func avviaBordo(cartellaPulsar: URL) {
+        Archivio.cartellaPulsar = cartellaPulsar
+        Tinta.shared.leggi()
+        Bordo.shared.prepara()
+    }
+    /// 29/11: il ventaglio dal bordo (spento di serie) e il bordo scelto.
+    public static var bordo: Bool {
+        get { Bordo.shared.acceso }
+        set { Bordo.shared.acceso = newValue }
+    }
+    public static var bordoDestra: Bool {
+        get { Bordo.shared.lato == .destra }
+        set { Bordo.shared.lato = newValue ? .destra : .sinistra }
+    }
 }

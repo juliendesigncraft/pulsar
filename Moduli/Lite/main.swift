@@ -169,7 +169,8 @@ final class KeySounds {
         engine.prepare()
         do {
             try engine.start()
-            voices.forEach { $0.play() }
+            // 30/11: le voci partono solo se l'uscita ha già fatto un giro (vedi play): se no partono al primo colpo valido
+            if let giro = engine.outputNode.lastRenderTime, giro.isSampleTimeValid { voices.forEach { $0.play() } }
             suoniLog("motore riavviato: uscita \(Int(hw.sampleRate)) Hz, \(hw.channelCount) canali")
         } catch {
             suoniLog("motore NON riavviato: \(error) uscita \(Int(hw.sampleRate)) Hz, \(hw.channelCount) canali")
@@ -289,6 +290,9 @@ final class KeySounds {
             defer { self?.queuedLock.lock(); self?.queued -= 1; self?.queuedLock.unlock() }
             guard let self else { return }
             if !self.engine.isRunning { self.restartEngine(); guard self.engine.isRunning else { return } }   // rete di sicurezza
+            // 30/11: con CoreAudio incantato il motore risulta acceso ma l'uscita non gira, e play() lancia
+            // "player did not see an IO cycle": Pulsar si chiudeva all'avvio. Senza un giro valido dell'uscita il colpo si salta.
+            guard let giro = self.engine.outputNode.lastRenderTime, giro.isSampleTimeValid else { return }
             v.volume = vol
             v.scheduleBuffer(buf, at: nil, options: .interrupts, completionHandler: nil)
             if !v.isPlaying { v.play() }
